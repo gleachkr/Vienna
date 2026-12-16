@@ -1,0 +1,34 @@
+--| The order ≤, defined from addition: a ≤ b when b is a plus something.
+
+import "addition.mm0";
+
+--| a ≤ b: some k has a + k = b.
+def le {.k: nat} (a b: nat): wff = $ ∃ k (a + k = b) $;
+infixl le: $<=$ prec 50;
+infixl le: $≤$ prec 50;
+
+--| To show a ≤ b, give the difference.
+theorem le_intro (g: ctx) (a b c: nat): $ g ⊢ a + c = b $ > $ g ⊢ a ≤ b $;
+--| To use a ≤ b, take the difference.
+theorem le_unfold (g: ctx) (a b: nat) {k: nat}:
+  $ g ⊢ a ≤ b $ > $ g ⊢ ∃ k (a + k = b) $;
+
+--| ≤ is reflexive.
+theorem le_refl (a: nat): $ _ ⊢ a ≤ a $;
+--| 0 is least.
+theorem zero_le (a: nat): $ _ ⊢ 0 ≤ a $;
+--| A number is at most its successor.
+theorem le_suc (a: nat): $ _ ⊢ a ≤ suc a $;
+--| Adding never decreases.
+theorem le_add (a b: nat): $ _ ⊢ a ≤ a + b $;
+--| ≤ is transitive.
+theorem le_trans (g h: ctx) (a b c: nat):
+  $ g ⊢ a ≤ b $ > $ h ⊢ b ≤ c $ > $ g , h ⊢ a ≤ c $;
+
+--| Every number is 0 or a successor.
+theorem zero_or_suc (a: nat) {k: nat}: $ _ ⊢ a = 0 ∨ ∃ k (a = suc k) $;
+--| If a sum is 0, so is its right summand.
+theorem add_eq_zero (g: ctx) (a b: nat): $ g ⊢ a + b = 0 $ > $ g ⊢ b = 0 $;
+--| ≤ is antisymmetric.
+theorem le_antisym (g h: ctx) (a b: nat):
+  $ g ⊢ a ≤ b $ > $ h ⊢ b ≤ a $ > $ g , h ⊢ a = b $;

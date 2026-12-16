@@ -1,0 +1,35 @@
+eq_symm
+-------
+-- Replace the first a in a = a by b.
+l1: $ _ ⊢ a = a $ by eq_refl
+l2: $ g ⊢ b = a $ by eq_replace [#1, l1]
+
+eq_trans
+--------
+-- Replace b by c in a = b.
+l1: $ g , h ⊢ a = c $ by eq_replace [#2, #1]
+
+suc_cong
+--------
+l1: $ _ ⊢ suc a = suc a $ by eq_refl
+l2: $ g ⊢ suc a = suc b $ by eq_replace [#1, l1]
+
+add_cong_l
+----------
+l1: $ _ ⊢ a + c = a + c $ by eq_refl
+l2: $ g ⊢ a + c = b + c $ by eq_replace [#1, l1]
+
+add_cong_r
+----------
+l1: $ _ ⊢ a + b = a + b $ by eq_refl
+l2: $ g ⊢ a + b = a + c $ by eq_replace [#1, l1]
+
+mul_cong_l
+----------
+l1: $ _ ⊢ a × c = a × c $ by eq_refl
+l2: $ g ⊢ a × c = b × c $ by eq_replace [#1, l1]
+
+mul_cong_r
+----------
+l1: $ _ ⊢ a × b = a × b $ by eq_refl
+l2: $ g ⊢ a × b = a × c $ by eq_replace [#1, l1]

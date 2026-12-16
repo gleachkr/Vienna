@@ -1,0 +1,24 @@
+--| Exercises: proofs left for you. Each is open (`by ?`): put the caret on
+--| the `?` and press Alt Enter (or Ctrl .) for rules that fit, previewed in
+--| place; pick one, and fill in whatever new goals it leaves. The files
+--| this imports are full of worked examples.
+
+import "numerals.mm0";
+
+--| Modus tollens. Hint: assume a, and get ⊥ from b and ¬ b.
+theorem modus_tollens (a b: wff): $ a → b , ¬ b ⊢ ¬ a $;
+--| De Morgan, the other way from `not_or` in logic.mm0. Hint: ∨E.
+theorem not_or_converse (a b: wff): $ ¬ a ∧ ¬ b ⊢ ¬ (a ∨ b) $;
+--| If something isn't P, not everything is. Hint: ∃E.
+theorem ex_not_all {x: nat}: $ ∃ x ¬ P x ⊢ ¬ ∀ x P x $;
+--| One and one make two. Hint: the suggestions know a lemma that fits.
+theorem one_plus_one: $ _ ⊢ 1 + 1 = 2 $;
+--| One is an identity on the left too. Hint: chain two equations with
+--| `eq_trans`, from the suggestions. The middle term, not known yet, is
+--| written `?b`, and the suggestions on each half will find the rest.
+theorem one_mul (a: nat): $ _ ⊢ 1 × a = a $;
+--| Twice is a plus a. Hint: chain through a `?b` as in the last exercise;
+--| `mul_suc_left` takes the first step.
+theorem two_mul (a: nat): $ _ ⊢ 2 × a = a + a $;
+--| Successor preserves ≤. Hint: take the difference with `le_unfold`.
+theorem le_suc_suc (g: ctx) (a b: nat): $ g ⊢ a ≤ b $ > $ g ⊢ suc a ≤ suc b $;

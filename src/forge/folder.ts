@@ -1,0 +1,302 @@
+// Folders on this computer, such as a git checkout.
+//
+// Where the browser has the File System Access API (Chromium), Vienna keeps
+// a handle to the folder, reads it fresh each time, and saves edits into the
+// files themselves, so `git status` sees them. Reopening it later asks the
+// browser for permission again, which needs a click.
+//
+// Elsewhere (Firefox, Safari) a page can only read a folder the person
+// picks, once. Vienna copies its proof files into the browser, and edits
+// stay in the browser as they do for repositories; "Download this file"
+// takes one back out.
+
+import { type FolderRecord, getFolder, putFolder } from "../store";
+import { ForgeError } from "./http";
+import type { RepoSnapshot, TreeFile } from "./readers";
+import type { Source } from "./source";
+import { isProofFile } from "./spec";
+
+/** Folders that never hold a project's own proofs. */
+const SKIP = new Set([
+  "node_modules",
+  "dist",
+  "target",
+  "zig-out",
+  "zig-pkg",
+]);
+const skipped = (name: string) => name.startsWith(".") || SKIP.has(name);
+
+const PREFIX = "folder:";
+export const folderText = (id: string) => `${PREFIX}${id}`;
+export const folderId = (text: string) =>
+  text.startsWith(PREFIX) ? text.slice(PREFIX.length) : null;
+
+// The parts of the File System Access API used here, which TypeScript's DOM
+// library doesn't declare yet.
+type Permission = "granted" | "denied" | "prompt";
+interface DirectoryHandle extends FileSystemDirectoryHandle {
+  queryPermission?(options: { mode: "readwrite" }): Promise<Permission>;
+  requestPermission?(options: { mode: "readwrite" }): Promise<Permission>;
+}
+type Picker = (options: {
+  id?: string;
+  mode: "readwrite";
+}) => Promise<FileSystemDirectoryHandle>;
+
+const picker = (): Picker | undefined =>
+  (window as unknown as { showDirectoryPicker?: Picker }).showDirectoryPicker;
+
+/** Whether this browser can save edits into a folder. */
+export const canWriteFolders = () => Boolean(picker());
+
+const newId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+
+/**
+ * Ask the person for a folder, and remember it. Returns its id, or null if
+ * they cancelled. Must run from a click or key press.
+ */
+export async function pickFolder(): Promise<string | null> {
+  const pick = picker();
+  if (pick) {
+    let handle: FileSystemDirectoryHandle;
+    try {
+      handle = await pick({ id: "vienna", mode: "readwrite" });
+    } catch (error) {
+      if ((error as DOMException).name === "AbortError") return null;
+      throw error;
+    }
+    return rememberHandle(handle);
+  }
+  return copyFromInput();
+}
+
+/** Remember a folder handle (also how the tests open one). */
+export async function rememberHandle(
+  handle: FileSystemDirectoryHandle,
+): Promise<string> {
+  const id = newId();
+  await putFolder({ id, name: handle.name, handle });
+  return id;
+}
+
+/** Read a picked folder's proof files through a directory input. */
+function copyFromInput(): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.webkitdirectory = true;
+    input.addEventListener("cancel", () => resolve(null));
+    input.addEventListener("change", () => {
+      copyFiles([...(input.files ?? [])]).then(resolve, reject);
+    });
+    input.click();
+  });
+}
+
+/** Copy the proof files from a folder's file list (webkitRelativePath). */
+export async function copyFiles(list: File[]): Promise<string | null> {
+  if (!list.length) return null;
+  const name = list[0]?.webkitRelativePath.split("/")[0] || "folder";
+  const files: Array<{ path: string; text: string }> = [];
+  for (const file of list) {
+    const parts = file.webkitRelativePath.split("/").slice(1);
+    const path = parts.join("/");
+    if (!isProofFile(path) || parts.slice(0, -1).some(skipped)) continue;
+    files.push({ path, text: await file.text() });
+  }
+  const id = newId();
+  await putFolder({ id, name, files, copiedAt: Date.now() });
+  return id;
+}
+
+/** The id git would give these contents. */
+export async function blobSha(text: string): Promise<string> {
+  const content = new TextEncoder().encode(text);
+  const header = new TextEncoder().encode(`blob ${content.length}\0`);
+  const bytes = new Uint8Array(header.length + content.length);
+  bytes.set(header);
+  bytes.set(content, header.length);
+  const digest = await crypto.subtle.digest("SHA-1", bytes);
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+async function walk(
+  dir: DirectoryHandle,
+  prefix: string,
+  out: Map<string, string>,
+): Promise<void> {
+  for await (const entry of dir.values()) {
+    if (entry.kind === "directory") {
+      if (!skipped(entry.name)) {
+        await walk(entry as DirectoryHandle, `${prefix}${entry.name}/`, out);
+      }
+    } else if (isProofFile(entry.name)) {
+      const file = await (entry as FileSystemFileHandle).getFile();
+      out.set(prefix + entry.name, await file.text());
+    }
+  }
+}
+
+/** The checked-out branch, from `.git/HEAD`, if the folder is a checkout. */
+async function gitBranch(
+  dir: FileSystemDirectoryHandle,
+): Promise<string | null> {
+  try {
+    const git = await dir.getDirectoryHandle(".git");
+    const head = (
+      await (await (await git.getFileHandle("HEAD")).getFile()).text()
+    ).trim();
+    const ref = head.match(/^ref: refs\/heads\/(.+)$/);
+    return ref ? (ref[1] as string) : head.slice(0, 7);
+  } catch {
+    return null;
+  }
+}
+
+async function writeFile(
+  root: FileSystemDirectoryHandle,
+  path: string,
+  text: string,
+  options: { create?: boolean } = {},
+): Promise<void> {
+  const parts = path.split("/");
+  const name = parts[parts.length - 1] as string;
+  let dir = root;
+  // A new file, perhaps in new folders, is created as it's first written.
+  for (const part of parts.slice(0, -1))
+    dir = await dir.getDirectoryHandle(part, { create: true });
+  if (options.create) {
+    // Never over a file already there, one Vienna didn't list (in a
+    // skipped folder, or made since) or one differing only in case.
+    const exists = await dir.getFileHandle(name).then(
+      () => true,
+      () => false,
+    );
+    if (exists) throw new Error(`the folder already has a file ${path}`);
+  }
+  const file = await dir.getFileHandle(name, { create: true });
+  const stream = await file.createWritable();
+  await stream.write(text);
+  await stream.close();
+}
+
+/** A file's text now, or null if it isn't there. */
+async function readFile(
+  root: FileSystemDirectoryHandle,
+  path: string,
+): Promise<string | null> {
+  const parts = path.split("/");
+  try {
+    let dir = root;
+    for (const part of parts.slice(0, -1))
+      dir = await dir.getDirectoryHandle(part);
+    const handle = await dir.getFileHandle(parts[parts.length - 1] as string);
+    return await (await handle.getFile()).text();
+  } catch (error) {
+    // Gone, or a folder in its place.
+    const name = (error as DOMException).name;
+    if (name === "NotFoundError" || name === "TypeMismatchError") return null;
+    throw error;
+  }
+}
+
+/** Delete a file (a new one, discarded). Its folders stay. */
+async function removeFile(
+  root: FileSystemDirectoryHandle,
+  path: string,
+): Promise<void> {
+  const parts = path.split("/");
+  let dir = root;
+  for (const part of parts.slice(0, -1))
+    dir = await dir.getDirectoryHandle(part);
+  await dir.removeEntry(parts[parts.length - 1] as string);
+}
+
+/** A remembered folder that needs a click before it can be read again. */
+export class NeedsPermission extends Error {
+  constructor(
+    readonly folder: string,
+    readonly grant: () => Promise<boolean>,
+  ) {
+    super(`Vienna needs your permission to open ${folder} again.`);
+  }
+}
+
+export async function folderSource(id: string): Promise<Source> {
+  const record = await getFolder(id);
+  if (!record) {
+    throw new ForgeError(
+      "This browser doesn't remember that folder any more. Open it again.",
+      "not-found",
+    );
+  }
+  const handle = record.handle as DirectoryHandle | undefined;
+  if (handle) {
+    const state =
+      (await handle.queryPermission?.({ mode: "readwrite" })) ?? "granted";
+    if (state !== "granted") {
+      throw new NeedsPermission(
+        record.name,
+        async () =>
+          (await handle.requestPermission?.({ mode: "readwrite" })) ===
+          "granted",
+      );
+    }
+  }
+  return sourceOf(record);
+}
+
+function sourceOf(record: FolderRecord): Source {
+  const handle = record.handle as DirectoryHandle | undefined;
+  let texts = new Map<string, string>();
+  const source: Source = {
+    key: folderText(record.id),
+    title: record.name,
+    text: folderText(record.id),
+    recentLabel: `${record.name} (${handle ? "folder" : "copy of a folder"})`,
+    origin: handle ? "the folder" : "the copy",
+    cacheable: false,
+    async load() {
+      texts = new Map();
+      let ref = "copy";
+      if (handle) {
+        await walk(handle, "", texts);
+        ref = (await gitBranch(handle)) ?? "folder";
+      } else {
+        for (const file of record.files ?? [])
+          texts.set(file.path, file.text);
+      }
+      const files: TreeFile[] = [];
+      for (const [path, text] of texts) {
+        files.push({ path, sha: await blobSha(text) });
+      }
+      files.sort((a, b) => a.path.localeCompare(b.path));
+      const snapshot: RepoSnapshot = {
+        spec: { host: "", owner: "", repo: record.name },
+        ref,
+        commit: "",
+        files,
+        truncated: false,
+        fetchedAt: record.copiedAt ?? Date.now(),
+      };
+      return { snapshot };
+    },
+    async read(_snapshot, file) {
+      const text = texts.get(file.path);
+      if (text === undefined) throw new ForgeError(`${file.path} is gone.`);
+      return text;
+    },
+  };
+  if (handle) {
+    source.write = (path, text) => writeFile(handle, path, text);
+    source.create = (path) => writeFile(handle, path, "", { create: true });
+    source.remove = (path) => removeFile(handle, path);
+    source.peek = (path) => readFile(handle, path);
+  }
+  return source;
+}

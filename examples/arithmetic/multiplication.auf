@@ -1,0 +1,149 @@
+mul_zero_left
+-------------
+-- By induction on n.  Base: 0 × 0 = 0.
+l1: $ _ ⊢ 0 × 0 = 0 $ by mul_zero
+-- Step: 0 × suc n = 0 × n + 0 = 0 × n = 0.
+l2: $ 0 × n = 0 ⊢ 0 × n = 0 $ by ax
+l3: $ _ ⊢ 0 × suc n = 0 × n + 0 $ by mul_suc
+l4: $ _ ⊢ 0 × n + 0 = 0 × n $ by add_zero
+l5: $ _ ⊢ 0 × suc n = 0 × n $ by eq_trans [l3, l4]
+l6: $ 0 × n = 0 ⊢ 0 × suc n = 0 $ by eq_trans [l5, l2]
+l7: $ _ ⊢ 0 × n = 0 → 0 × suc n = 0 $ by imp_intro [l6]
+l8: $ _ ⊢ ∀ n (0 × n = 0 → 0 × suc n = 0) $ by all_intro [l7]
+l9: $ _ ⊢ ∀ n (0 × n = 0) $ by induction [l1, l8]
+l10: $ _ ⊢ 0 × a = 0 $ by all_elim [l9]
+
+mul_suc_left
+------------
+-- By induction on n.  Base: both sides are 0.
+l1: $ _ ⊢ suc a × 0 = 0 $ by mul_zero
+l2: $ _ ⊢ a × 0 + 0 = a × 0 $ by add_zero
+l3: $ _ ⊢ a × 0 = 0 $ by mul_zero
+l4: $ _ ⊢ a × 0 + 0 = 0 $ by eq_trans [l2, l3]
+l5: $ _ ⊢ 0 = a × 0 + 0 $ by eq_symm [l4]
+l6: $ _ ⊢ suc a × 0 = a × 0 + 0 $ by eq_trans [l1, l5]
+-- Step.  The left side: suc a × suc n = (a × n + n) + suc a = suc ((a × n + n) + a).
+l7: $ suc a × n = a × n + n ⊢ suc a × n = a × n + n $ by ax
+l8: $ _ ⊢ suc a × suc n = suc a × n + suc a $ by mul_suc
+l9: $ suc a × n = a × n + n ⊢ suc a × n + suc a = (a × n + n) + suc a $ by add_cong_l [l7]
+l10: $ _ ⊢ (a × n + n) + suc a = suc ((a × n + n) + a) $ by add_suc
+l11: $ suc a × n = a × n + n ⊢ suc a × suc n = (a × n + n) + suc a $ by eq_trans [l8, l9]
+l12: $ suc a × n = a × n + n ⊢ suc a × suc n = suc ((a × n + n) + a) $ by eq_trans [l11, l10]
+-- The right side: a × suc n + n is (a × n + n) + a, rearranged.
+l13: $ _ ⊢ a × suc n = a × n + a $ by mul_suc
+l14: $ _ ⊢ a × suc n + n = (a × n + a) + n $ by add_cong_l [l13]
+l15: $ _ ⊢ (a × n + a) + n = a × n + (a + n) $ by add_assoc
+l16: $ _ ⊢ a + n = n + a $ by add_comm
+l17: $ _ ⊢ a × n + (a + n) = a × n + (n + a) $ by add_cong_r [l16]
+l18: $ _ ⊢ (a × n + n) + a = a × n + (n + a) $ by add_assoc
+l19: $ _ ⊢ a × n + (n + a) = (a × n + n) + a $ by eq_symm [l18]
+l20: $ _ ⊢ a × suc n + n = a × n + (a + n) $ by eq_trans [l14, l15]
+l21: $ _ ⊢ a × suc n + n = a × n + (n + a) $ by eq_trans [l20, l17]
+l22: $ _ ⊢ a × suc n + n = (a × n + n) + a $ by eq_trans [l21, l19]
+l23: $ _ ⊢ suc (a × suc n + n) = suc ((a × n + n) + a) $ by suc_cong [l22]
+l24: $ _ ⊢ a × suc n + suc n = suc (a × suc n + n) $ by add_suc
+l25: $ _ ⊢ a × suc n + suc n = suc ((a × n + n) + a) $ by eq_trans [l24, l23]
+l26: $ _ ⊢ suc ((a × n + n) + a) = a × suc n + suc n $ by eq_symm [l25]
+l27: $ suc a × n = a × n + n ⊢ suc a × suc n = a × suc n + suc n $ by eq_trans [l12, l26]
+l28: $ _ ⊢ suc a × n = a × n + n → suc a × suc n = a × suc n + suc n $ by imp_intro [l27]
+l29: $ _ ⊢ ∀ n (suc a × n = a × n + n → suc a × suc n = a × suc n + suc n) $ by all_intro [l28]
+l30: $ _ ⊢ ∀ n (suc a × n = a × n + n) $ by induction [l6, l29]
+l31: $ _ ⊢ suc a × b = a × b + b $ by all_elim [l30]
+
+mul_comm
+--------
+-- By induction on n.  Base: a × 0 = 0 = 0 × a.
+l1: $ _ ⊢ a × 0 = 0 $ by mul_zero
+l2: $ _ ⊢ 0 × a = 0 $ by mul_zero_left
+l3: $ _ ⊢ 0 = 0 × a $ by eq_symm [l2]
+l4: $ _ ⊢ a × 0 = 0 × a $ by eq_trans [l1, l3]
+-- Step: a × suc n = a × n + a = n × a + a = suc n × a.
+l5: $ a × n = n × a ⊢ a × n = n × a $ by ax
+l6: $ _ ⊢ a × suc n = a × n + a $ by mul_suc
+l7: $ a × n = n × a ⊢ a × n + a = n × a + a $ by add_cong_l [l5]
+l8: $ _ ⊢ suc n × a = n × a + a $ by mul_suc_left
+l9: $ _ ⊢ n × a + a = suc n × a $ by eq_symm [l8]
+l10: $ a × n = n × a ⊢ a × suc n = n × a + a $ by eq_trans [l6, l7]
+l11: $ a × n = n × a ⊢ a × suc n = suc n × a $ by eq_trans [l10, l9]
+l12: $ _ ⊢ a × n = n × a → a × suc n = suc n × a $ by imp_intro [l11]
+l13: $ _ ⊢ ∀ n (a × n = n × a → a × suc n = suc n × a) $ by all_intro [l12]
+l14: $ _ ⊢ ∀ n (a × n = n × a) $ by induction [l4, l13]
+l15: $ _ ⊢ a × b = b × a $ by all_elim [l14]
+
+mul_distr
+---------
+-- By induction on n.  Base: a × (b + 0) = a × b = a × b + a × 0.
+l1: $ _ ⊢ b + 0 = b $ by add_zero
+l2: $ _ ⊢ a × (b + 0) = a × b $ by mul_cong_r [l1]
+l3: $ _ ⊢ a × 0 = 0 $ by mul_zero
+l4: $ _ ⊢ a × b + a × 0 = a × b + 0 $ by add_cong_r [l3]
+l5: $ _ ⊢ a × b + 0 = a × b $ by add_zero
+l6: $ _ ⊢ a × b + a × 0 = a × b $ by eq_trans [l4, l5]
+l7: $ _ ⊢ a × b = a × b + a × 0 $ by eq_symm [l6]
+l8: $ _ ⊢ a × (b + 0) = a × b + a × 0 $ by eq_trans [l2, l7]
+-- Step: a × (b + suc n) = a × (b + n) + a = (a × b + a × n) + a = a × b + a × suc n.
+l9: $ a × (b + n) = a × b + a × n ⊢ a × (b + n) = a × b + a × n $ by ax
+l10: $ _ ⊢ b + suc n = suc (b + n) $ by add_suc
+l11: $ _ ⊢ a × (b + suc n) = a × suc (b + n) $ by mul_cong_r [l10]
+l12: $ _ ⊢ a × suc (b + n) = a × (b + n) + a $ by mul_suc
+l13: $ a × (b + n) = a × b + a × n ⊢ a × (b + n) + a = (a × b + a × n) + a $ by add_cong_l [l9]
+l14: $ _ ⊢ (a × b + a × n) + a = a × b + (a × n + a) $ by add_assoc
+l15: $ _ ⊢ a × suc n = a × n + a $ by mul_suc
+l16: $ _ ⊢ a × n + a = a × suc n $ by eq_symm [l15]
+l17: $ _ ⊢ a × b + (a × n + a) = a × b + a × suc n $ by add_cong_r [l16]
+l18: $ _ ⊢ a × (b + suc n) = a × (b + n) + a $ by eq_trans [l11, l12]
+l19: $ a × (b + n) = a × b + a × n ⊢ a × (b + suc n) = (a × b + a × n) + a $ by eq_trans [l18, l13]
+l20: $ a × (b + n) = a × b + a × n ⊢ a × (b + suc n) = a × b + (a × n + a) $ by eq_trans [l19, l14]
+l21: $ a × (b + n) = a × b + a × n ⊢ a × (b + suc n) = a × b + a × suc n $ by eq_trans [l20, l17]
+l22: $ _ ⊢ a × (b + n) = a × b + a × n → a × (b + suc n) = a × b + a × suc n $ by imp_intro [l21]
+l23: $ _ ⊢ ∀ n (a × (b + n) = a × b + a × n → a × (b + suc n) = a × b + a × suc n) $ by all_intro [l22]
+l24: $ _ ⊢ ∀ n (a × (b + n) = a × b + a × n) $ by induction [l8, l23]
+l25: $ _ ⊢ a × (b + c) = a × b + a × c $ by all_elim [l24]
+
+mul_distr_r
+-----------
+-- From the left law, by commuting each product.
+l1: $ _ ⊢ (a + b) × c = c × (a + b) $ by mul_comm
+l2: $ _ ⊢ c × (a + b) = c × a + c × b $ by mul_distr
+l3: $ _ ⊢ c × a = a × c $ by mul_comm
+l4: $ _ ⊢ c × a + c × b = a × c + c × b $ by add_cong_l [l3]
+l5: $ _ ⊢ c × b = b × c $ by mul_comm
+l6: $ _ ⊢ a × c + c × b = a × c + b × c $ by add_cong_r [l5]
+l7: $ _ ⊢ (a + b) × c = c × a + c × b $ by eq_trans [l1, l2]
+l8: $ _ ⊢ (a + b) × c = a × c + c × b $ by eq_trans [l7, l4]
+l9: $ _ ⊢ (a + b) × c = a × c + b × c $ by eq_trans [l8, l6]
+
+mul_assoc
+---------
+-- By induction on n.  Base: both sides are 0.
+l1: $ _ ⊢ (a × b) × 0 = 0 $ by mul_zero
+l2: $ _ ⊢ b × 0 = 0 $ by mul_zero
+l3: $ _ ⊢ a × (b × 0) = a × 0 $ by mul_cong_r [l2]
+l4: $ _ ⊢ a × 0 = 0 $ by mul_zero
+l5: $ _ ⊢ a × (b × 0) = 0 $ by eq_trans [l3, l4]
+l6: $ _ ⊢ 0 = a × (b × 0) $ by eq_symm [l5]
+l7: $ _ ⊢ (a × b) × 0 = a × (b × 0) $ by eq_trans [l1, l6]
+-- Step: both sides are a × (b × n) + a × b, the right by distributivity.
+l8: $ (a × b) × n = a × (b × n) ⊢ (a × b) × n = a × (b × n) $ by ax
+l9: $ _ ⊢ (a × b) × suc n = (a × b) × n + a × b $ by mul_suc
+l10: $ (a × b) × n = a × (b × n) ⊢ (a × b) × n + a × b = a × (b × n) + a × b $ by add_cong_l [l8]
+l11: $ _ ⊢ b × suc n = b × n + b $ by mul_suc
+l12: $ _ ⊢ a × (b × suc n) = a × (b × n + b) $ by mul_cong_r [l11]
+l13: $ _ ⊢ a × (b × n + b) = a × (b × n) + a × b $ by mul_distr
+l14: $ _ ⊢ a × (b × suc n) = a × (b × n) + a × b $ by eq_trans [l12, l13]
+l15: $ _ ⊢ a × (b × n) + a × b = a × (b × suc n) $ by eq_symm [l14]
+l16: $ (a × b) × n = a × (b × n) ⊢ (a × b) × suc n = a × (b × n) + a × b $ by eq_trans [l9, l10]
+l17: $ (a × b) × n = a × (b × n) ⊢ (a × b) × suc n = a × (b × suc n) $ by eq_trans [l16, l15]
+l18: $ _ ⊢ (a × b) × n = a × (b × n) → (a × b) × suc n = a × (b × suc n) $ by imp_intro [l17]
+l19: $ _ ⊢ ∀ n ((a × b) × n = a × (b × n) → (a × b) × suc n = a × (b × suc n)) $ by all_intro [l18]
+l20: $ _ ⊢ ∀ n ((a × b) × n = a × (b × n)) $ by induction [l7, l19]
+l21: $ _ ⊢ (a × b) × c = a × (b × c) $ by all_elim [l20]
+
+mul_one
+-------
+l1: $ _ ⊢ a × suc 0 = a × 0 + a $ by mul_suc
+l2: $ _ ⊢ a × 0 = 0 $ by mul_zero
+l3: $ _ ⊢ a × 0 + a = 0 + a $ by add_cong_l [l2]
+l4: $ _ ⊢ 0 + a = a $ by add_zero_left
+l5: $ _ ⊢ a × suc 0 = 0 + a $ by eq_trans [l1, l3]
+l6: $ _ ⊢ a × suc 0 = a $ by eq_trans [l5, l4]

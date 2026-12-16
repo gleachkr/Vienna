@@ -1,0 +1,21 @@
+--| Numerals, and some sums worked out.
+
+import "multiplication.mm0";
+import "order.mm0";
+
+--| 1 is the successor of 0, and so on.
+def one: nat = $ suc 0 $;
+notation one: nat = ($1$:max);
+def two: nat = $ suc 1 $;
+notation two: nat = ($2$:max);
+def three: nat = $ suc 2 $;
+notation three: nat = ($3$:max);
+def four: nat = $ suc 3 $;
+notation four: nat = ($4$:max);
+
+--| Two and two make four.
+theorem two_plus_two: $ _ ⊢ 2 + 2 = 4 $;
+--| Twice two is four.
+theorem two_times_two: $ _ ⊢ 2 × 2 = 4 $;
+--| And so two is at most four.
+theorem two_le_four: $ _ ⊢ 2 ≤ 4 $;

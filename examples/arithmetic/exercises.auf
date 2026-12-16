@@ -1,0 +1,27 @@
+modus_tollens
+-------------
+l1: $ a → b , ¬ b ⊢ ¬ a $ by ?
+
+not_or_converse
+---------------
+l1: $ ¬ a ∧ ¬ b ⊢ ¬ (a ∨ b) $ by ?
+
+ex_not_all
+----------
+l1: $ ∃ x ¬ P x ⊢ ¬ ∀ x P x $ by ?
+
+one_plus_one
+------------
+l1: $ _ ⊢ 1 + 1 = 2 $ by ?
+
+one_mul
+-------
+l1: $ _ ⊢ 1 × a = a $ by ?
+
+two_mul
+-------
+l1: $ _ ⊢ 2 × a = a + a $ by ?
+
+le_suc_suc
+----------
+l1: $ g ⊢ suc a ≤ suc b $ by ?

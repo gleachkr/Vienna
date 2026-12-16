@@ -1,0 +1,11 @@
+k2
+---
+l1: $ a → b → a $ by ax_k
+
+k3
+---
+l1: $ c → a → b → a $ by mp (a := $ a → b → a $) [ax_k [], ax_k []]
+
+k4
+---
+l1: $ _wff $ by ax_k

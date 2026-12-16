@@ -1,0 +1,18 @@
+--| The laws of multiplication, by induction, building on addition.
+
+import "addition.mm0";
+
+--| 0 annihilates on the left too.
+theorem mul_zero_left (a: nat): $ _ ⊢ 0 × a = 0 $;
+--| The recursion equation, mirrored: suc a × b = a × b + b.
+theorem mul_suc_left (a b: nat): $ _ ⊢ suc a × b = a × b + b $;
+--| Multiplication commutes.
+theorem mul_comm (a b: nat): $ _ ⊢ a × b = b × a $;
+--| Multiplication distributes over addition, on the left ...
+theorem mul_distr (a b c: nat): $ _ ⊢ a × (b + c) = a × b + a × c $;
+--| ... and on the right.
+theorem mul_distr_r (a b c: nat): $ _ ⊢ (a + b) × c = a × c + b × c $;
+--| Multiplication is associative.
+theorem mul_assoc (a b c: nat): $ _ ⊢ (a × b) × c = a × (b × c) $;
+--| One is an identity.
+theorem mul_one (a: nat): $ _ ⊢ a × suc 0 = a $;

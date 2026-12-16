@@ -1,0 +1,677 @@
+// Code actions from the language server: proof suggestions at `auto?` and
+// open goals today, refactorings later. When the caret pauses, ask the
+// server for actions at the caret; if it has any, mark the line with a small
+// bulb. Clicking the bulb, or pressing Ctrl-. (Cmd-. on a Mac) or
+// Alt-Enter, opens the menu. Alt-Enter is there because on some Linux
+// desktops Ctrl-. never reaches the page: the input method or GTK takes it
+// for an emoji picker. Which actions exist is entirely the server's call.
+// While a suggestion is highlighted in the menu, the lines it would change
+// are shown as they would read after it, as virtual lines (see
+// `previewField`). Adapted from Aufbau's web demo.
+
+import { LSPPlugin } from "@codemirror/lsp-client";
+import { type EditorState, StateEffect, StateField } from "@codemirror/state";
+import {
+  Decoration,
+  type EditorView,
+  keymap,
+  EditorView as View,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
+} from "@codemirror/view";
+import type * as lsp from "vscode-languageserver-protocol";
+import { offsetOf } from "../lsp/diagnostics";
+import { matchedAt, rank } from "../ui/match";
+import { occurrencesIn, selectUnknown, UNKNOWN_IN_LINE } from "./unknowns";
+
+const QUERY_DELAY_MS = 300;
+/**
+ * Lines that start a proof search (`by ?`, `auto?`, `exact?`,
+ * `conversion?`) wait longer: a search holds the server for seconds and
+ * can't be stopped, so it shouldn't start at every pause in typing.
+ */
+const SEARCH_DELAY_MS = 1000;
+const SEARCH_LINE = /\bby\s+\?(?![\w?])|\b(?:auto|exact|conversion)\?/;
+/** How long a search runs before the line says so. */
+const SEARCHING_AFTER_MS = 400;
+
+/** A search under way for the line ending at `pos`, from one query. */
+interface Searching {
+  pos: number;
+  generation: number;
+}
+
+const setSearching = StateEffect.define<Searching | null>();
+
+class SearchingWidget extends WidgetType {
+  override eq() {
+    return true;
+  }
+  toDOM() {
+    const note = document.createElement("span");
+    note.className = "cm-vienna-searching";
+    note.textContent = "searching…";
+    return note;
+  }
+}
+
+// Kept by the view, not the document: when another file takes the view,
+// the note goes with the file it was about, and can't land in the next.
+const searchingNote = ViewPlugin.fromClass(
+  class {
+    searching: Searching | null = null;
+    decorations = Decoration.none;
+    update(update: ViewUpdate) {
+      let next = this.searching;
+      if (next && update.docChanged)
+        next = { ...next, pos: update.changes.mapPos(next.pos) };
+      for (const tr of update.transactions)
+        for (const effect of tr.effects)
+          if (effect.is(setSearching)) next = effect.value;
+      if (next === this.searching) return;
+      this.searching = next;
+      this.decorations = next
+        ? Decoration.set([
+            Decoration.widget({
+              widget: new SearchingWidget(),
+              side: 1,
+            }).range(next.pos),
+          ])
+        : Decoration.none;
+    }
+  },
+  { decorations: (plugin) => plugin.decorations },
+);
+
+interface Offer {
+  actions: lsp.CodeAction[];
+  pos: number;
+}
+
+const setOffer = StateEffect.define<Offer | null>();
+
+class Bulb extends WidgetType {
+  constructor(readonly offer: Offer) {
+    super();
+  }
+  override eq(other: Bulb) {
+    return other.offer === this.offer;
+  }
+  toDOM(view: EditorView) {
+    const bulb = document.createElement("button");
+    bulb.type = "button";
+    bulb.className = "cm-vienna-bulb";
+    const label =
+      this.offer.actions.length === 1
+        ? (this.offer.actions[0]?.title ?? "Suggestion")
+        : `${this.offer.actions.length} suggestions`;
+    bulb.title = label;
+    bulb.setAttribute("aria-label", label);
+    bulb.textContent = "◆";
+    bulb.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      openMenu(view, bulb, this.offer.actions);
+    });
+    return bulb;
+  }
+  override ignoreEvent() {
+    return true;
+  }
+}
+
+const offerField = StateField.define<Offer | null>({
+  create: () => null,
+  update(value, tr) {
+    let next = tr.docChanged ? null : value;
+    for (const effect of tr.effects)
+      if (effect.is(setOffer)) next = effect.value;
+    return next;
+  },
+  provide: (field) =>
+    View.decorations.from(field, (offer) =>
+      offer
+        ? Decoration.set([
+            Decoration.widget({ widget: new Bulb(offer), side: 1 }).range(
+              offer.pos,
+            ),
+          ])
+        : Decoration.none,
+    ),
+});
+
+const timers = new WeakMap<
+  EditorView,
+  { timer: number; generation: number }
+>();
+
+function schedule(view: EditorView) {
+  const state = timers.get(view) ?? { timer: 0, generation: 0 };
+  timers.set(view, state);
+  clearTimeout(state.timer);
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  state.timer = window.setTimeout(
+    () => void query(view, state),
+    SEARCH_LINE.test(line.text) ? SEARCH_DELAY_MS : QUERY_DELAY_MS,
+  );
+}
+
+async function query(view: EditorView, state: { generation: number }) {
+  const plugin = LSPPlugin.get(view);
+  if (!plugin) return;
+  const generation = ++state.generation;
+  const head = view.state.selection.main.head;
+  const line = view.state.doc.lineAt(head);
+  plugin.client.sync();
+  const position = plugin.toPosition(head);
+  // On a search line, say so if the answer is slow in coming.
+  // Another file may have taken the view meanwhile (its plugins are new).
+  const same = () => LSPPlugin.get(view) === plugin;
+  const searchTimer = SEARCH_LINE.test(line.text)
+    ? window.setTimeout(() => {
+        if (!same()) return;
+        view.dispatch({
+          effects: setSearching.of({ pos: line.to, generation }),
+        });
+      }, SEARCHING_AFTER_MS)
+    : 0;
+  let result: unknown = null;
+  try {
+    result = await plugin.client.request<lsp.CodeActionParams, unknown>(
+      "textDocument/codeAction",
+      {
+        textDocument: { uri: plugin.uri },
+        range: { start: position, end: position },
+        context: { diagnostics: [] },
+      },
+    );
+  } catch {
+    result = null;
+  }
+  clearTimeout(searchTimer);
+  if (!same()) return;
+  if (view.plugin(searchingNote)?.searching?.generation === generation)
+    view.dispatch({ effects: setSearching.of(null) });
+  if (generation !== state.generation) return;
+  if (
+    view.state.selection.main.head !== head ||
+    line.to > view.state.doc.length
+  )
+    return;
+  const server = Array.isArray(result)
+    ? (result as lsp.CodeAction[]).filter((action) => action?.edit)
+    : [];
+  const actions = withLocalActions(view, server, line.from, line.text);
+  const current = view.state.field(offerField, false);
+  if (actions.length)
+    view.dispatch({ effects: setOffer.of({ actions, pos: line.to }) });
+  else if (current) view.dispatch({ effects: setOffer.of(null) });
+}
+
+/** Vienna's own suggestion: put a cursor on each occurrence of an unknown. */
+const FILL_UNKNOWN = "vienna.fillUnknown";
+
+/**
+ * The server's suggestions, plus "Fill in ?b everywhere" for each named
+ * unknown on the line that occurs more than once in its proof. They go
+ * before "Admit with sorry!", which stays last.
+ */
+function withLocalActions(
+  view: EditorView,
+  server: lsp.CodeAction[],
+  lineFrom: number,
+  lineText: string,
+): lsp.CodeAction[] {
+  const local: lsp.CodeAction[] = [];
+  const seen = new Set<string>();
+  for (const match of lineText.matchAll(UNKNOWN_IN_LINE)) {
+    const name = match[0];
+    const at = lineFrom + (match.index ?? 0);
+    if (seen.has(name)) continue;
+    seen.add(name);
+    if (occurrencesIn(view.state, name, at).length < 2) continue;
+    local.push({
+      title: `Fill in ${name} everywhere`,
+      command: { title: "Fill in", command: FILL_UNKNOWN, arguments: [at] },
+    });
+  }
+  if (!local.length) return server;
+  const admit = server.findIndex((a) => a.title.startsWith("Admit"));
+  const cut = admit < 0 ? server.length : admit;
+  return [...server.slice(0, cut), ...local, ...server.slice(cut)];
+}
+
+// ------------------------------------------------------------- preview
+
+/**
+ * A run of whole lines and what they would read after an action, or, when
+ * the action only adds lines, the place they would go (from === to).
+ */
+interface Preview {
+  from: number;
+  to: number;
+  /** Adds lines without replacing any: drawn before the line at `from`. */
+  insert: boolean;
+  lines: Array<{ text: string; changed: boolean }>;
+}
+
+const setPreview = StateEffect.define<Preview[] | null>();
+
+class PreviewWidget extends WidgetType {
+  constructor(readonly lines: Preview["lines"]) {
+    super();
+  }
+  override eq(other: PreviewWidget) {
+    return (
+      other.lines.length === this.lines.length &&
+      other.lines.every(
+        (l, i) =>
+          l.text === this.lines[i]?.text &&
+          l.changed === this.lines[i]?.changed,
+      )
+    );
+  }
+  toDOM() {
+    const block = document.createElement("div");
+    block.className = "cm-vienna-preview";
+    block.setAttribute("aria-label", "Preview of the highlighted suggestion");
+    for (const line of this.lines) {
+      const div = document.createElement("div");
+      div.className = line.changed
+        ? "cm-vienna-preview-line cm-vienna-preview-changed"
+        : "cm-vienna-preview-line";
+      // An empty line still takes a line's height.
+      div.textContent = line.text || "\u200b";
+      block.append(div);
+    }
+    return block;
+  }
+  override ignoreEvent() {
+    return true;
+  }
+}
+
+/**
+ * The highlighted suggestion's effect, drawn over the lines it changes. A
+ * block replacement, so the lines it adds have no line numbers: they are
+ * not in the document until the suggestion is applied.
+ */
+const previewField = StateField.define<Preview[] | null>({
+  create: () => null,
+  update(value, tr) {
+    let next = tr.docChanged ? null : value;
+    for (const effect of tr.effects)
+      if (effect.is(setPreview)) next = effect.value;
+    return next;
+  },
+  provide: (field) =>
+    View.decorations.from(field, (previews) =>
+      previews?.length
+        ? Decoration.set(
+            previews.map((p) =>
+              p.insert
+                ? Decoration.widget({
+                    widget: new PreviewWidget(p.lines),
+                    block: true,
+                    side: -1,
+                  }).range(p.from)
+                : Decoration.replace({
+                    widget: new PreviewWidget(p.lines),
+                    block: true,
+                  }).range(p.from, p.to),
+            ),
+            true,
+          )
+        : Decoration.none,
+    ),
+});
+
+/** What this action would do to the lines of this file it touches. */
+function previewsFor(
+  state: EditorState,
+  uri: string,
+  action: lsp.CodeAction,
+): Preview[] {
+  const doc = state.doc;
+  const edits = (editsByUri(action).get(uri) ?? [])
+    .map((e) => ({
+      from: offsetOf(doc, e.range.start),
+      to: offsetOf(doc, e.range.end),
+      insert: e.newText,
+    }))
+    .sort((a, b) => a.from - b.from);
+  const previews: Preview[] = [];
+  let covered = -1;
+  for (const edit of edits) {
+    const first = doc.lineAt(edit.from);
+    const last = doc.lineAt(edit.to);
+    // Edits sharing lines with one already previewed are left out; the
+    // server sends one edit per action today.
+    if (first.from <= covered) continue;
+    covered = last.to;
+    const before = doc.sliceString(first.from, last.to).split("\n");
+    const after = (
+      doc.sliceString(first.from, edit.from) +
+      edit.insert +
+      doc.sliceString(edit.to, last.to)
+    ).split("\n");
+    // Lines the edit leaves as they are, at either end, stay real lines
+    // (with their numbers); only the lines between are previewed.
+    let line = first.number;
+    while (before.length && after.length && before[0] === after[0]) {
+      before.shift();
+      after.shift();
+      line++;
+    }
+    while (before.length && after.length && before.at(-1) === after.at(-1)) {
+      before.pop();
+      after.pop();
+    }
+    if (!after.length && !before.length) continue;
+    const lines = after.map((text) => ({
+      text,
+      changed: !before.includes(text),
+    }));
+    if (before.length) {
+      previews.push({
+        from: doc.line(line).from,
+        to: doc.line(line + before.length - 1).to,
+        insert: false,
+        lines,
+      });
+    } else if (line <= doc.lines) {
+      const at = doc.line(line).from;
+      previews.push({ from: at, to: at, insert: true, lines });
+    }
+  }
+  return previews;
+}
+
+let closeOpenMenu: (() => void) | null = null;
+
+/**
+ * The suggestions menu. Typing filters it, with no field of its own: the
+ * list narrows (ranked as the palette ranks, the server's order breaking
+ * ties), the letters that matched are set in bold, and Backspace takes one
+ * back. The arrow keys move the highlight and Enter applies it. Focus sits
+ * on the menu while it's open, so keys never reach the editor.
+ */
+function openMenu(
+  view: EditorView,
+  anchor: Element,
+  actions: lsp.CodeAction[],
+) {
+  closeOpenMenu?.();
+  const menu = document.createElement("div");
+  menu.className = "vienna-menu";
+  menu.tabIndex = -1;
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", "Suggestions");
+
+  let query = "";
+  let shown = actions;
+  let active = 0;
+  const apply = (action: lsp.CodeAction | undefined) => {
+    if (!action) return;
+    close();
+    applyAction(view, action);
+    view.focus();
+  };
+  const render = () => {
+    shown = rank(query, actions, (a) => a.title, Infinity);
+    active = Math.min(active, Math.max(0, shown.length - 1));
+    menu.replaceChildren(
+      ...shown.map((action, i) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.tabIndex = -1;
+        item.id = `vienna-menu-item-${i}`;
+        item.setAttribute("role", "option");
+        item.append(
+          ...emphasize(action.title, matchedAt(query, action.title)),
+        );
+        item.addEventListener("mousemove", () => {
+          if (active !== i) {
+            active = i;
+            highlight();
+          }
+        });
+        // Keep focus on the menu; apply on release.
+        item.addEventListener("mousedown", (e) => e.preventDefault());
+        item.addEventListener("click", () => apply(action));
+        return item;
+      }),
+    );
+    if (!shown.length) {
+      const none = document.createElement("p");
+      none.className = "vienna-menu-none";
+      none.textContent = `No matches for “${query}”`;
+      menu.append(none);
+    }
+    highlight();
+  };
+  const plugin = LSPPlugin.get(view);
+  const anchorBottom = () => {
+    const preview = view.dom.querySelector(".cm-vienna-preview");
+    return (preview ?? anchor).getBoundingClientRect().bottom;
+  };
+  const showPreview = (action: lsp.CodeAction | undefined) => {
+    const previews =
+      action && plugin ? previewsFor(view.state, plugin.uri, action) : [];
+    view.dispatch({
+      effects: setPreview.of(previews.length ? previews : null),
+    });
+    // The preview can add lines; keep the menu just below it.
+    view.requestMeasure({
+      read: anchorBottom,
+      write: (bottom) => {
+        if (menu.isConnected) menu.style.top = `${bottom + 4}px`;
+      },
+    });
+  };
+  const highlight = () => {
+    showPreview(shown[active]);
+    menu.querySelectorAll("button").forEach((item, i) => {
+      item.classList.toggle("active", i === active);
+      item.setAttribute("aria-selected", String(i === active));
+    });
+    if (shown.length)
+      menu.setAttribute(
+        "aria-activedescendant",
+        `vienna-menu-item-${active}`,
+      );
+    else menu.removeAttribute("aria-activedescendant");
+    menu
+      .querySelector(`#vienna-menu-item-${active}`)
+      ?.scrollIntoView({ block: "nearest" });
+  };
+  // Measured before the first preview, which may replace the anchor's line.
+  const rect = anchor.getBoundingClientRect();
+  render();
+
+  document.body.appendChild(menu);
+  menu.style.top = `${rect.bottom + 4}px`;
+  menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+  // Keep the menu's width as the list narrows, so it doesn't jump about.
+  menu.style.width = `${menu.offsetWidth}px`;
+
+  const onPointer = (event: MouseEvent) => {
+    if (!menu.contains(event.target as Node)) close();
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.isComposing) return;
+    const typed =
+      event.key.length === 1 &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey;
+    if (event.key === "Escape") {
+      close();
+      view.focus();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (shown.length) {
+        const step = event.key === "ArrowDown" ? 1 : shown.length - 1;
+        active = (active + step) % shown.length;
+        highlight();
+      }
+    } else if (event.key === "Enter") {
+      apply(shown[active]);
+    } else if (event.key === "Backspace") {
+      query = query.slice(0, -1);
+      active = 0;
+      render();
+    } else if (typed) {
+      query += event.key;
+      active = 0;
+      render();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  function close() {
+    if (view.state.field(previewField, false))
+      view.dispatch({ effects: setPreview.of(null) });
+    menu.remove();
+    document.removeEventListener("mousedown", onPointer);
+    document.removeEventListener("keydown", onKey, true);
+    closeOpenMenu = null;
+  }
+  setTimeout(() => document.addEventListener("mousedown", onPointer), 0);
+  document.addEventListener("keydown", onKey, true);
+  closeOpenMenu = close;
+  menu.focus();
+}
+
+/** A title as text, with the characters at these indices in bold. */
+function emphasize(text: string, at: number[] | null): Node[] {
+  if (!at?.length) return [document.createTextNode(text)];
+  const marked = new Set(at);
+  const nodes: Node[] = [];
+  let run = "";
+  let bold = false;
+  const flush = () => {
+    if (!run) return;
+    if (bold) {
+      const b = document.createElement("b");
+      b.textContent = run;
+      nodes.push(b);
+    } else nodes.push(document.createTextNode(run));
+    run = "";
+  };
+  // By UTF-16 unit, as matchedAt counts.
+  for (let i = 0; i < text.length; i++) {
+    if (marked.has(i) !== bold) {
+      flush();
+      bold = !bold;
+    }
+    run += text[i];
+  }
+  flush();
+  return nodes;
+}
+
+/** Apply a code action's edits, in this file and any other it touches. */
+/** A code action's text edits, by the file they change. */
+function editsByUri(action: lsp.CodeAction): Map<string, lsp.TextEdit[]> {
+  const perUri = new Map<string, lsp.TextEdit[]>();
+  const edit = action.edit;
+  if (!edit) return perUri;
+  if (edit.changes) {
+    for (const [uri, edits] of Object.entries(edit.changes))
+      perUri.set(uri, edits);
+  }
+  for (const change of edit.documentChanges ?? []) {
+    if ("textDocument" in change) {
+      perUri.set(change.textDocument.uri, [
+        ...(perUri.get(change.textDocument.uri) ?? []),
+        ...(change.edits as lsp.TextEdit[]),
+      ]);
+    }
+  }
+  return perUri;
+}
+
+function applyAction(view: EditorView, action: lsp.CodeAction): void {
+  if (action.command?.command === FILL_UNKNOWN) {
+    const [at] = (action.command.arguments ?? []) as [number];
+    view.dispatch({ effects: setOffer.of(null) });
+    selectUnknown(view, at);
+    return;
+  }
+  const plugin = LSPPlugin.get(view);
+  if (!plugin || !action.edit) return;
+  const perUri = editsByUri(action);
+  // Every file, this one included, goes through the workspace, so an action
+  // touching several files undoes as one step (see ViennaWorkspace).
+  const workspace = plugin.client.workspace;
+  for (const [uri, edits] of perUri) {
+    const doc =
+      uri === plugin.uri ? view.state.doc : workspace.getFile(uri)?.doc;
+    if (!doc) continue;
+    const changes = edits.map((e) => ({
+      from: offsetOf(doc, e.range.start),
+      to: offsetOf(doc, e.range.end),
+      insert: e.newText,
+    }));
+    workspace.updateFile(uri, {
+      changes,
+      userEvent: "input.codeaction",
+      ...(uri === plugin.uri ? { effects: setOffer.of(null) } : {}),
+    });
+  }
+  // The server's way to put the cursor on the first open goal an action
+  // leaves behind.
+  const command = action.command;
+  if (command?.command === "aufbau.showOpenGoal") {
+    const [uri, range] = (command.arguments ?? []) as [
+      string,
+      lsp.Range | undefined,
+    ];
+    if (uri === plugin.uri && range?.start) {
+      const at = offsetOf(view.state.doc, range.start);
+      view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+    }
+  }
+}
+
+function openAtCursor(view: EditorView): boolean {
+  const offer = view.state.field(offerField, false);
+  if (!offer) return false;
+  const bulb = view.dom.querySelector(".cm-vienna-bulb");
+  const anchor = bulb ?? view.contentDOM;
+  openMenu(view, anchor, offer.actions);
+  return true;
+}
+
+/**
+ * Open the suggestions at the caret, asking the server first if they
+ * haven't arrived yet. Resolves to whether there were any.
+ */
+export async function showSuggestions(view: EditorView): Promise<boolean> {
+  if (openAtCursor(view)) return true;
+  const state = timers.get(view) ?? { timer: 0, generation: 0 };
+  timers.set(view, state);
+  clearTimeout(state.timer);
+  await query(view, state);
+  return openAtCursor(view);
+}
+
+export function codeActions() {
+  return [
+    offerField,
+    previewField,
+    searchingNote,
+    View.updateListener.of((update) => {
+      if (update.selectionSet || update.docChanged) schedule(update.view);
+    }),
+    keymap.of(
+      ["Mod-.", "Alt-Enter"].map((key) => ({
+        key,
+        run: (view: EditorView) => {
+          void showSuggestions(view);
+          return true;
+        },
+      })),
+    ),
+  ];
+}

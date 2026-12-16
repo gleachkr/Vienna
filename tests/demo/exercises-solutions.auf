@@ -1,0 +1,64 @@
+-- Solutions to examples/arithmetic/exercises, compiled by tests/demo.test.ts
+-- to make sure every exercise can be done.
+
+modus_tollens
+-------------
+l1: $ a → b ⊢ a → b $ by ax
+l2: $ a ⊢ a $ by ax
+l3: $ a → b , a ⊢ b $ by imp_elim [l1, l2]
+l4: $ ¬ b ⊢ ¬ b $ by ax
+l5: $ ¬ b , a → b , a ⊢ ⊥ $ by not_elim [l4, l3]
+l6: $ a → b , ¬ b ⊢ ¬ a $ by not_intro [l5]
+
+not_or_converse
+---------------
+l1: $ ¬ a ∧ ¬ b ⊢ ¬ a ∧ ¬ b $ by ax
+l2: $ ¬ a ∧ ¬ b ⊢ ¬ a $ by and_elim_l [l1]
+l3: $ ¬ a ∧ ¬ b ⊢ ¬ b $ by and_elim_r [l1]
+l4: $ a ∨ b ⊢ a ∨ b $ by ax
+l5: $ a ⊢ a $ by ax
+l6: $ ¬ a ∧ ¬ b , a ⊢ ⊥ $ by not_elim [l2, l5]
+l7: $ b ⊢ b $ by ax
+l8: $ ¬ a ∧ ¬ b , b ⊢ ⊥ $ by not_elim [l3, l7]
+l9: $ a ∨ b , ¬ a ∧ ¬ b ⊢ ⊥ $ by or_elim [l4, l6, l8]
+l10: $ ¬ a ∧ ¬ b ⊢ ¬ (a ∨ b) $ by not_intro [l9]
+
+ex_not_all
+----------
+l1: $ ∃ x ¬ P x ⊢ ∃ x ¬ P x $ by ax
+l2: $ ∀ x P x ⊢ ∀ x P x $ by ax
+l3: $ ∀ x P x ⊢ P x $ by all_elim [l2]
+l4: $ ¬ P x ⊢ ¬ P x $ by ax
+l5: $ ¬ P x , ∀ x P x ⊢ ⊥ $ by not_elim [l4, l3]
+l6: $ ∃ x ¬ P x , ∀ x P x ⊢ ⊥ $ by ex_elim [l1, l5]
+l7: $ ∃ x ¬ P x ⊢ ¬ ∀ x P x $ by not_intro [l6]
+
+one_plus_one
+------------
+l1: $ _ ⊢ 1 + 1 = suc (1 + 0) $ by add_suc
+l2: $ _ ⊢ 1 + 0 = 1 $ by add_zero
+l3: $ _ ⊢ suc (1 + 0) = 2 $ by suc_cong [l2]
+l4: $ _ ⊢ 1 + 1 = 2 $ by eq_trans [l1, l3]
+
+one_mul
+-------
+l1: $ _ ⊢ 1 × a = a × 1 $ by mul_comm
+l2: $ _ ⊢ a × 1 = a $ by mul_one
+l3: $ _ ⊢ 1 × a = a $ by eq_trans [l1, l2]
+
+two_mul
+-------
+l1: $ _ ⊢ 2 × a = 1 × a + a $ by mul_suc_left
+l2: $ _ ⊢ 1 × a = a $ by one_mul
+l3: $ _ ⊢ 1 × a + a = a + a $ by add_cong_l [l2]
+l4: $ _ ⊢ 2 × a = a + a $ by eq_trans [l1, l3]
+
+le_suc_suc
+----------
+l1: $ g ⊢ ∃ k (a + k = b) $ by le_unfold [#1]
+l2: $ a + k = b ⊢ a + k = b $ by ax
+l3: $ _ ⊢ suc a + k = suc (a + k) $ by add_suc_left
+l4: $ a + k = b ⊢ suc (a + k) = suc b $ by suc_cong [l2]
+l5: $ a + k = b ⊢ suc a + k = suc b $ by eq_trans [l3, l4]
+l6: $ a + k = b ⊢ suc a ≤ suc b $ by le_intro [l5]
+l7: $ g ⊢ suc a ≤ suc b $ by ex_elim [l1, l6]

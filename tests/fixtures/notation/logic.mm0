@@ -1,0 +1,16 @@
+-- A small Hilbert-style theory that spells implication and negation both
+-- ways, for testing notation input and proof editing.
+delimiter $ ( ) $;
+--| @hole _wff
+provable sort wff;
+term imp (a b: wff): wff;
+infixr imp: $->$ prec 25;
+infixr imp: $→$ prec 25;
+term not (a: wff): wff;
+prefix not: $~$ prec 40;
+prefix not: $¬$ prec 40;
+axiom ax_k (a b: wff): $ a → b → a $;
+axiom mp (a b: wff): $ a $ > $ a → b $ > $ b $;
+theorem k2 (a b: wff): $ a → b → a $;
+theorem k3 (a b c: wff): $ c → a → b → a $;
+theorem k4 (a b: wff): $ a → b → a $;

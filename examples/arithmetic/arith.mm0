@@ -1,0 +1,121 @@
+--| Peano arithmetic: zero, successor, addition and multiplication, with
+--| equality and induction, on the logic of `logic.mm0`.
+
+import "logic.mm0";
+
+-- -------------------------------------------------------------- the terms
+
+--| Zero.
+term zero: nat; prefix zero: $0$ prec max;
+--| The successor: `suc n` is n + 1.
+term suc (n: nat): nat;
+--| Addition.
+term add (a b: nat): nat;
+infixl add: $+$ prec 60;
+--| Multiplication.
+term mul (a b: nat): nat;
+infixl mul: $*$ prec 70;
+infixl mul: $×$ prec 70;
+
+--| Equality of numbers.
+term eq (a b: nat): wff;
+infixl eq: $=$ prec 50;
+
+-- ------------------------------------------- substitution into number terms
+-- `[x := t] p` (from logic.mm0) reaches an equation's sides through
+-- `sb_t`, which these rules push down to the variables. Proof lines never
+-- show it.
+
+term sb_t {x: nat} (t: nat x) (a: nat x): nat;
+
+--| @congr
+axiom eq_congr (a b c d: nat):
+  $ nat_eq a b $ > $ nat_eq c d $ > $ (a = c) ↔ (b = d) $;
+--| @congr
+axiom suc_congr (a b: nat): $ nat_eq a b $ > $ nat_eq (suc a) (suc b) $;
+--| @congr
+axiom add_congr (a b c d: nat):
+  $ nat_eq a b $ > $ nat_eq c d $ > $ nat_eq (a + c) (b + d) $;
+--| @congr
+axiom mul_congr (a b c d: nat):
+  $ nat_eq a b $ > $ nat_eq c d $ > $ nat_eq (a × c) (b × d) $;
+
+--| @rewrite
+axiom sb_eq {x: nat} (t: nat x) (a b: nat x):
+  $ [x := t] (a = b) ↔ (sb_t x t a = sb_t x t b) $;
+--| @rewrite
+axiom sb_t_var {x: nat} (t: nat x): $ nat_eq (sb_t x t x) t $;
+--| @rewrite
+axiom sb_t_irrel {x: nat} (t: nat x) (a: nat): $ nat_eq (sb_t x t a) a $;
+--| @rewrite
+axiom sb_t_zero {x: nat} (t: nat x): $ nat_eq (sb_t x t 0) 0 $;
+--| @rewrite
+axiom sb_t_suc {x: nat} (t: nat x) (a: nat x):
+  $ nat_eq (sb_t x t (suc a)) (suc (sb_t x t a)) $;
+--| @rewrite
+axiom sb_t_add {x: nat} (t: nat x) (a b: nat x):
+  $ nat_eq (sb_t x t (a + b)) (sb_t x t a + sb_t x t b) $;
+--| @rewrite
+axiom sb_t_mul {x: nat} (t: nat x) (a b: nat x):
+  $ nat_eq (sb_t x t (a × b)) (sb_t x t a × sb_t x t b) $;
+
+-- --------------------------------------------------------------- equality
+
+--| Every number equals itself.
+axiom eq_refl (g: ctx) (a: nat): $ g ⊢ a = a $;
+
+--| Leibniz's law: equals may replace equals. From `a = b` and a statement
+--| about `a`, conclude the same statement about `b`. The checker works out
+--| which occurrences of `a` were replaced by comparing the two lines.
+--| @view (g h: ctx) {z: nat} (a b: nat) (p: wff z) (q r: wff): $ g ⊢ a = b $ > $ h ⊢ q $ > $ g , h ⊢ r $
+--| @abstract p q r z a b
+--| @fresh z
+axiom eq_replace (g h: ctx) {z: nat} (a b: nat) (p: wff z):
+  $ g ⊢ a = b $ > $ h ⊢ [z := a] p $ > $ g , h ⊢ [z := b] p $;
+
+-- ---------------------------------------------------------- Peano's axioms
+
+--| Zero is no number's successor.
+axiom suc_ne_zero (g: ctx) (a: nat): $ g ⊢ ¬ suc a = 0 $;
+--| Successor is injective.
+axiom suc_inj (g: ctx) (a b: nat): $ g ⊢ suc a = suc b $ > $ g ⊢ a = b $;
+
+--| Addition, by recursion on the right: a + 0 = a ...
+axiom add_zero (g: ctx) (a: nat): $ g ⊢ a + 0 = a $;
+--| ... and a + suc b = suc (a + b).
+axiom add_suc (g: ctx) (a b: nat): $ g ⊢ a + suc b = suc (a + b) $;
+
+--| Multiplication, likewise: a × 0 = 0 ...
+axiom mul_zero (g: ctx) (a: nat): $ g ⊢ a × 0 = 0 $;
+--| ... and a × suc b = a × b + a.
+axiom mul_suc (g: ctx) (a b: nat): $ g ⊢ a × suc b = a × b + a $;
+
+--| Induction: if `p` holds of 0, and of `suc x` whenever it holds of `x`,
+--| it holds of every number. Proof lines state the base case and the step
+--| with the substitutions carried out.
+--| @view {x: nat} (p: wff x) (base step: wff): $ _ ⊢ base $ > $ _ ⊢ ∀ x (p → step) $ > $ _ ⊢ ∀ x p $
+axiom induction {x: nat} (p: wff x):
+  $ _ ⊢ [x := 0] p $ > $ _ ⊢ ∀ x (p → [x := suc x] p) $ > $ _ ⊢ ∀ x p $;
+
+-- --------------------------------------------------- derived equality rules
+-- Each follows from reflexivity and Leibniz's law.
+
+--| Equality is symmetric.
+theorem eq_symm (g: ctx) (a b: nat): $ g ⊢ a = b $ > $ g ⊢ b = a $;
+--| Equality is transitive.
+theorem eq_trans (g h: ctx) (a b c: nat):
+  $ g ⊢ a = b $ > $ h ⊢ b = c $ > $ g , h ⊢ a = c $;
+--| Equal numbers have equal successors.
+theorem suc_cong (g: ctx) (a b: nat): $ g ⊢ a = b $ > $ g ⊢ suc a = suc b $;
+--| Adding on the right respects equality.
+theorem add_cong_l (g: ctx) (a b c: nat):
+  $ g ⊢ a = b $ > $ g ⊢ a + c = b + c $;
+--| Adding on the left respects equality.
+theorem add_cong_r (g: ctx) (a b c: nat):
+  $ g ⊢ b = c $ > $ g ⊢ a + b = a + c $;
+--| Multiplying on the right respects equality.
+theorem mul_cong_l (g: ctx) (a b c: nat):
+  $ g ⊢ a = b $ > $ g ⊢ a × c = b × c $;
+--| Multiplying on the left respects equality.
+theorem mul_cong_r (g: ctx) (a b c: nat):
+  $ g ⊢ b = c $ > $ g ⊢ a × b = a × c $;

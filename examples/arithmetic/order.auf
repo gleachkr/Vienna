@@ -1,0 +1,112 @@
+le_intro
+--------
+-- c is the witness for the ∃ in the definition of ≤.
+l1: $ g ⊢ a ≤ b $ by ex_intro [#1]
+
+le_unfold
+---------
+l1: $ a + k = b ⊢ a + k = b $ by ax
+l2: $ a + k = b ⊢ ∃ k (a + k = b) $ by ex_intro [l1]
+l3: $ g ⊢ ∃ k (a + k = b) $ by ex_elim [#1, l2]
+
+le_refl
+-------
+l1: $ _ ⊢ a + 0 = a $ by add_zero
+l2: $ _ ⊢ a ≤ a $ by le_intro [l1]
+
+zero_le
+-------
+l1: $ _ ⊢ 0 + a = a $ by add_zero_left
+l2: $ _ ⊢ 0 ≤ a $ by le_intro [l1]
+
+le_suc
+------
+l1: $ _ ⊢ a + suc 0 = suc a $ by add_one
+l2: $ _ ⊢ a ≤ suc a $ by le_intro [l1]
+
+le_add
+------
+l1: $ _ ⊢ a + b = a + b $ by eq_refl
+l2: $ _ ⊢ a ≤ a + b $ by le_intro [l1]
+
+le_trans
+--------
+-- Take the differences k and m: then k + m is a difference for a ≤ c.
+l1: $ g ⊢ ∃ k (a + k = b) $ by le_unfold [#1]
+l2: $ h ⊢ ∃ m (b + m = c) $ by le_unfold [#2]
+l3: $ a + k = b ⊢ a + k = b $ by ax
+l4: $ b + m = c ⊢ b + m = c $ by ax
+l5: $ a + k = b ⊢ (a + k) + m = b + m $ by add_cong_l [l3]
+l6: $ a + k = b , b + m = c ⊢ (a + k) + m = c $ by eq_trans [l5, l4]
+l7: $ _ ⊢ (a + k) + m = a + (k + m) $ by add_assoc
+l8: $ _ ⊢ a + (k + m) = (a + k) + m $ by eq_symm [l7]
+l9: $ a + k = b , b + m = c ⊢ a + (k + m) = c $ by eq_trans [l8, l6]
+l10: $ a + k = b , b + m = c ⊢ a ≤ c $ by le_intro [l9]
+l11: $ a + k = b , h ⊢ a ≤ c $ by ex_elim [l2, l10]
+l12: $ g , h ⊢ a ≤ c $ by ex_elim [l1, l11]
+
+zero_or_suc
+-----------
+-- By induction on n.  Base: 0 = 0.
+l1: $ _ ⊢ 0 = 0 $ by eq_refl
+l2: $ _ ⊢ 0 = 0 ∨ ∃ k (0 = suc k) $ by or_intro_l [l1]
+-- Step: suc n is a successor, whatever n was.
+l3: $ n = 0 ∨ ∃ k (n = suc k) ⊢ suc n = suc n $ by eq_refl
+l4: $ n = 0 ∨ ∃ k (n = suc k) ⊢ ∃ k (suc n = suc k) $ by ex_intro [l3]
+l5: $ n = 0 ∨ ∃ k (n = suc k) ⊢ suc n = 0 ∨ ∃ k (suc n = suc k) $ by or_intro_r [l4]
+l6: $ _ ⊢ (n = 0 ∨ ∃ k (n = suc k)) → suc n = 0 ∨ ∃ k (suc n = suc k) $ by imp_intro [l5]
+l7: $ _ ⊢ ∀ n ((n = 0 ∨ ∃ k (n = suc k)) → suc n = 0 ∨ ∃ k (suc n = suc k)) $ by all_intro [l6]
+l8: $ _ ⊢ ∀ n (n = 0 ∨ ∃ k (n = suc k)) $ by induction [l2, l7]
+l9: $ _ ⊢ a = 0 ∨ ∃ k (a = suc k) $ by all_elim [l8]
+
+add_eq_zero
+-----------
+-- By cases on b.
+l1: $ _ ⊢ b = 0 ∨ ∃ k (b = suc k) $ by zero_or_suc
+l2: $ b = 0 ⊢ b = 0 $ by ax
+-- If b = suc k, then a + b = suc (a + k), which isn't 0.
+l3: $ b = suc k ⊢ b = suc k $ by ax
+l4: $ b = suc k ⊢ a + b = a + suc k $ by add_cong_r [l3]
+l5: $ _ ⊢ a + suc k = suc (a + k) $ by add_suc
+l6: $ b = suc k ⊢ a + b = suc (a + k) $ by eq_trans [l4, l5]
+l7: $ b = suc k ⊢ suc (a + k) = a + b $ by eq_symm [l6]
+l8: $ g , b = suc k ⊢ suc (a + k) = 0 $ by eq_trans [l7, #1]
+l9: $ _ ⊢ ¬ suc (a + k) = 0 $ by suc_ne_zero
+l10: $ g , b = suc k ⊢ ⊥ $ by not_elim [l9, l8]
+l11: $ g , b = suc k ⊢ b = 0 $ by bot_elim [l10]
+l12: $ ∃ k (b = suc k) ⊢ ∃ k (b = suc k) $ by ax
+l13: $ ∃ k (b = suc k) , g ⊢ b = 0 $ by ex_elim [l12, l11]
+l14: $ g ⊢ b = 0 $ by or_elim [l1, l2, l13]
+
+le_antisym
+----------
+-- Take the differences: a + k = b and b + m = a.
+l1: $ g ⊢ ∃ k (a + k = b) $ by le_unfold [#1]
+l2: $ h ⊢ ∃ m (b + m = a) $ by le_unfold [#2]
+l3: $ a + k = b ⊢ a + k = b $ by ax
+l4: $ b + m = a ⊢ b + m = a $ by ax
+-- Then a + (k + m) = a ...
+l5: $ a + k = b ⊢ (a + k) + m = b + m $ by add_cong_l [l3]
+l6: $ a + k = b , b + m = a ⊢ (a + k) + m = a $ by eq_trans [l5, l4]
+l7: $ _ ⊢ (a + k) + m = a + (k + m) $ by add_assoc
+l8: $ _ ⊢ a + (k + m) = (a + k) + m $ by eq_symm [l7]
+l9: $ a + k = b , b + m = a ⊢ a + (k + m) = a $ by eq_trans [l8, l6]
+-- ... so k + m = 0, by cancelling a ...
+l10: $ _ ⊢ (k + m) + a = a + (k + m) $ by add_comm
+l11: $ a + k = b , b + m = a ⊢ (k + m) + a = a $ by eq_trans [l10, l9]
+l12: $ _ ⊢ 0 + a = a $ by add_zero_left
+l13: $ _ ⊢ a = 0 + a $ by eq_symm [l12]
+l14: $ a + k = b , b + m = a ⊢ (k + m) + a = 0 + a $ by eq_trans [l11, l13]
+l15: $ _ ⊢ (k + m) + a = 0 + a → k + m = 0 $ by add_cancel
+l16: $ a + k = b , b + m = a ⊢ k + m = 0 $ by imp_elim [l15, l14]
+-- ... and so k = 0, and a = a + k = b.
+l17: $ _ ⊢ m + k = k + m $ by add_comm
+l18: $ a + k = b , b + m = a ⊢ m + k = 0 $ by eq_trans [l17, l16]
+l19: $ a + k = b , b + m = a ⊢ k = 0 $ by add_eq_zero [l18]
+l20: $ a + k = b , b + m = a ⊢ a + k = a + 0 $ by add_cong_r [l19]
+l21: $ _ ⊢ a + 0 = a $ by add_zero
+l22: $ a + k = b , b + m = a ⊢ a + k = a $ by eq_trans [l20, l21]
+l23: $ a + k = b , b + m = a ⊢ a = a + k $ by eq_symm [l22]
+l24: $ a + k = b , b + m = a ⊢ a = b $ by eq_trans [l23, l3]
+l25: $ a + k = b , h ⊢ a = b $ by ex_elim [l2, l24]
+l26: $ g , h ⊢ a = b $ by ex_elim [l1, l25]

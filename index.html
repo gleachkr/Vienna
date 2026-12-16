@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Vienna</title>
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body>
+    <main id="welcome" class="welcome" hidden>
+      <h1 class="logo big" aria-label="Vienna">
+        <span aria-hidden="true">V</span><span aria-hidden="true">I</span><span class="ex" aria-hidden="true"><b>E</b></span><span aria-hidden="true">N</span><span aria-hidden="true">N</span><span class="all" aria-hidden="true"><b>A</b></span>
+      </h1>
+      <form id="open-form" class="open-form">
+        <div class="row">
+          <input id="open-input" name="repo" autocomplete="off" spellcheck="false" aria-label="Repository" placeholder="owner/name, or a repository's URL">
+          <button type="submit">Open</button>
+        </div>
+        <p id="open-error" class="error" role="alert" hidden></p>
+      </form>
+      <section id="recent-block" hidden>
+        <h2>Recent</h2>
+        <ul id="recent-list" class="links"></ul>
+      </section>
+      <section id="local-block" hidden>
+        <h2>Local</h2>
+        <ul class="links">
+          <li><button type="button" id="open-folder" class="link">Open a local project</button></li>
+        </ul>
+      </section>
+      <section>
+        <h2>Examples</h2>
+        <ul id="example-list" class="links"></ul>
+      </section>
+    </main>
+
+    <div id="workbench" class="workbench" hidden>
+      <header class="bar">
+        <div class="identity">
+        <button id="files-toggle" class="panel-toggle" type="button" aria-controls="files-pane" aria-expanded="true" aria-label="Hide file list">
+          <span class="panel-icon" aria-hidden="true"></span>
+        </button>
+        <div class="logo row" aria-hidden="true">
+          <span>V</span><span>I</span><span class="ex"><b>E</b></span><span>N</span><span>N</span><span class="all"><b>A</b></span>
+        </div>
+        <span id="repo-name" class="repo"></span>
+        <span id="repo-ref" class="muted"></span>
+        </div>
+        <span class="spacer"></span>
+        <button id="search" class="search" type="button">
+          <span class="glass" aria-hidden="true"></span>
+          <span class="placeholder">Go to a theorem, file or command</span>
+          <kbd id="search-key">Ctrl K</kbd>
+        </button>
+      </header>
+      <div class="main">
+        <nav id="files-pane" class="files" aria-label="Files">
+          <ul id="files" class="file-list"></ul>
+          <section id="outline" class="outline" aria-label="Outline">
+            <button id="outline-toggle" class="outline-toggle" type="button" aria-controls="outline-list" aria-expanded="true">
+              <span class="caret" aria-hidden="true"></span>Outline
+            </button>
+            <ul id="outline-list"></ul>
+          </section>
+        </nav>
+        <div class="editor-wrap">
+          <div id="editor" class="editor"></div>
+          <p id="notice" class="notice" hidden></p>
+        </div>
+      </div>
+      <footer id="status" class="status" aria-live="polite"></footer>
+    </div>
+
+    <div id="palette" class="scrim" hidden>
+      <div class="palette" role="dialog" aria-modal="true" aria-label="Search">
+        <input placeholder="Go to a theorem, file or command" autocomplete="off" spellcheck="false" aria-label="Search" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="palette-list">
+        <!-- biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: a list of options is what ARIA's listbox is, and ARIA in HTML allows it on ul -->
+        <ul id="palette-list" role="listbox" aria-label="Results"></ul>
+      </div>
+    </div>
+
+    <dialog id="settings" class="settings" aria-labelledby="settings-title">
+      <header>
+        <h2 id="settings-title">Settings</h2>
+        <button type="button" data-close title="Close (Esc)">Close</button>
+      </header>
+      <div class="settings-body"></div>
+    </dialog>
+  </body>
+</html>

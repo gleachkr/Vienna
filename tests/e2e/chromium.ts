@@ -1,0 +1,345 @@
+// Headless Chromium over the DevTools protocol. Typing uses
+// Input.insertText and keys Input.dispatchKeyEvent, both trusted events, so
+// CodeMirror sees real input.
+
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  type Browser,
+  findBinary,
+  type Modifier,
+  Page,
+  readStderr,
+} from "./page";
+
+type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
+type Listener = (params: Record<string, unknown>, sessionId?: string) => void;
+
+class Connection {
+  private id = 0;
+  private pending = new Map<number, Pending>();
+  private listeners = new Map<string, Set<Listener>>();
+
+  constructor(private ws: WebSocket) {
+    ws.addEventListener("message", (event) => {
+      const msg = JSON.parse(String(event.data));
+      if (msg.id !== undefined) {
+        const waiter = this.pending.get(msg.id);
+        if (!waiter) return;
+        this.pending.delete(msg.id);
+        if (msg.error) waiter.reject(new Error(msg.error.message));
+        else waiter.resolve(msg.result);
+      } else if (msg.method) {
+        for (const listener of this.listeners.get(msg.method) ?? []) {
+          listener(msg.params, msg.sessionId);
+        }
+      }
+    });
+  }
+
+  send<T = Record<string, unknown>>(
+    method: string,
+    params: Record<string, unknown> = {},
+    sessionId?: string,
+  ): Promise<T> {
+    const id = ++this.id;
+    this.ws.send(JSON.stringify({ id, method, params, sessionId }));
+    return new Promise((resolve, reject) =>
+      this.pending.set(id, {
+        resolve: resolve as (v: unknown) => void,
+        reject,
+      }),
+    );
+  }
+
+  on(method: string, listener: Listener): () => void {
+    let set = this.listeners.get(method);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(method, set);
+    }
+    set.add(listener);
+    return () => set.delete(listener);
+  }
+}
+
+export function chromiumBinary(): string | null {
+  return findBinary(process.env.CHROME, [
+    "chromium",
+    "chromium-browser",
+    "google-chrome-stable",
+    "google-chrome",
+  ]);
+}
+
+export class Chromium implements Browser {
+  readonly name = "chromium";
+
+  private constructor(
+    private process: ReturnType<typeof Bun.spawn>,
+    private profile: string,
+    private connection: Connection,
+  ) {}
+
+  static async launch(binary: string): Promise<Chromium> {
+    const profile = await mkdtemp(join(tmpdir(), "vienna-chromium-"));
+    const child = Bun.spawn(
+      [
+        binary,
+        "--headless=new",
+        "--remote-debugging-port=0",
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--hide-scrollbars",
+        "--window-size=1200,800",
+        // GitHub's runner has a bare Chromium build without its sandbox
+        // helper, and Ubuntu doesn't let it sandbox itself otherwise.
+        ...(process.env.CI ? ["--no-sandbox"] : []),
+        "about:blank",
+      ],
+      { stdout: "ignore", stderr: "pipe" },
+    );
+    const url = await readStderr(
+      child,
+      /DevTools listening on (ws:\/\/\S+)/,
+      "Chromium",
+    );
+    const ws = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+    return new Chromium(child, profile, new Connection(ws));
+  }
+
+  async newPage(): Promise<ChromiumPage> {
+    const { browserContextId } = await this.connection.send<{
+      browserContextId: string;
+    }>("Target.createBrowserContext");
+    const { targetId } = await this.connection.send<{ targetId: string }>(
+      "Target.createTarget",
+      { url: "about:blank", browserContextId },
+    );
+    const { sessionId } = await this.connection.send<{ sessionId: string }>(
+      "Target.attachToTarget",
+      { targetId, flatten: true },
+    );
+    const page = new ChromiumPage(
+      this.connection,
+      sessionId,
+      browserContextId,
+    );
+    await page.init();
+    return page;
+  }
+
+  async close(): Promise<void> {
+    this.process.kill();
+    await this.process.exited;
+    await rm(this.profile, { recursive: true, force: true });
+  }
+}
+
+const MODIFIERS = { alt: 1, ctrl: 2, meta: 4, shift: 8 } as const;
+
+const NAMED: Record<string, { code: string; keyCode: number }> = {
+  Enter: { code: "Enter", keyCode: 13 },
+  Escape: { code: "Escape", keyCode: 27 },
+  F2: { code: "F2", keyCode: 113 },
+  F8: { code: "F8", keyCode: 119 },
+  F12: { code: "F12", keyCode: 123 },
+  ArrowDown: { code: "ArrowDown", keyCode: 40 },
+  ArrowUp: { code: "ArrowUp", keyCode: 38 },
+  End: { code: "End", keyCode: 35 },
+  Home: { code: "Home", keyCode: 36 },
+  Backspace: { code: "Backspace", keyCode: 8 },
+  PageDown: { code: "PageDown", keyCode: 34 },
+  ",": { code: "Comma", keyCode: 188 },
+  ".": { code: "Period", keyCode: 190 },
+};
+
+class ChromiumPage extends Page {
+  constructor(
+    private connection: Connection,
+    private sessionId: string,
+    private contextId: string,
+  ) {
+    super();
+  }
+
+  private send<T = Record<string, unknown>>(
+    method: string,
+    params: Record<string, unknown> = {},
+  ) {
+    return this.connection.send<T>(method, params, this.sessionId);
+  }
+
+  async init(): Promise<void> {
+    this.connection.on("Runtime.exceptionThrown", (params, sessionId) => {
+      if (sessionId !== this.sessionId) return;
+      const details = params.exceptionDetails as {
+        exception?: { description?: string };
+        text?: string;
+      };
+      this.errors.push(
+        details.exception?.description ?? details.text ?? "error",
+      );
+    });
+    await this.send("Page.enable");
+    await this.send("Runtime.enable");
+  }
+
+  async viewport(
+    width: number,
+    height: number,
+    mobile = false,
+  ): Promise<void> {
+    await this.send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile,
+    });
+    await this.send("Emulation.setTouchEmulationEnabled", {
+      enabled: mobile,
+    });
+  }
+
+  async goto(url: string): Promise<void> {
+    const loaded = this.waitForEvent("Page.loadEventFired");
+    await this.send("Page.navigate", { url });
+    await loaded;
+  }
+
+  async reload(): Promise<void> {
+    const loaded = this.waitForEvent("Page.loadEventFired");
+    await this.send("Page.reload");
+    await loaded;
+  }
+
+  private waitForEvent(method: string, timeout = 30_000): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        off();
+        reject(new Error(`Timed out waiting for ${method}`));
+      }, timeout);
+      const off = this.connection.on(method, (_params, sessionId) => {
+        if (sessionId !== this.sessionId) return;
+        clearTimeout(timer);
+        off();
+        resolve();
+      });
+    });
+  }
+
+  protected async evaluate<T>(expression: string): Promise<T> {
+    const result = await this.send<{
+      result: { value?: T };
+      exceptionDetails?: {
+        exception?: { description?: string };
+        text?: string;
+      };
+    }>("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (result.exceptionDetails) {
+      const d = result.exceptionDetails;
+      throw new Error(
+        d.exception?.description ?? d.text ?? "evaluation failed",
+      );
+    }
+    return result.result.value as T;
+  }
+
+  // A key event per character, as real typing makes (and as the Firefox
+  // driver does), so keydown handlers see it; Input.insertText would only
+  // insert the text.
+  async type(text: string): Promise<void> {
+    for (const char of text) {
+      if (char === "\n") {
+        await this.press("Enter");
+        continue;
+      }
+      const letter = /^[a-z]$/i.test(char);
+      const base = {
+        key: char,
+        code: letter ? `Key${char.toUpperCase()}` : "",
+        windowsVirtualKeyCode: letter ? char.toUpperCase().charCodeAt(0) : 0,
+      };
+      await this.send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        text: char,
+        unmodifiedText: char,
+        ...base,
+      });
+      await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+    }
+  }
+
+  async press(key: string, ...modifiers: Modifier[]): Promise<void> {
+    const mask = modifiers.reduce((m, name) => m | MODIFIERS[name], 0);
+    const info = NAMED[key] ?? {
+      code: `Key${key.toUpperCase()}`,
+      keyCode: key.toUpperCase().charCodeAt(0),
+    };
+    const base = {
+      key,
+      code: info.code,
+      windowsVirtualKeyCode: info.keyCode,
+      modifiers: mask,
+    };
+    // Enter carries its text, as a real keypress does, so a focused button
+    // is activated by it.
+    await this.send(
+      "Input.dispatchKeyEvent",
+      key === "Enter"
+        ? { type: "keyDown", text: "\r", unmodifiedText: "\r", ...base }
+        : { type: "rawKeyDown", ...base },
+    );
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+  }
+
+  protected async mouse(
+    action: "move" | "click",
+    x: number,
+    y: number,
+  ): Promise<void> {
+    if (action === "move") {
+      await this.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x,
+        y,
+      });
+      return;
+    }
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await this.send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button: "left",
+        clickCount: 1,
+      });
+    }
+  }
+
+  async screenshot(path: string): Promise<void> {
+    const { data } = await this.send<{ data: string }>(
+      "Page.captureScreenshot",
+      {
+        format: "png",
+      },
+    );
+    await Bun.write(path, Buffer.from(data, "base64"));
+  }
+
+  async close(): Promise<void> {
+    await this.connection.send("Target.disposeBrowserContext", {
+      browserContextId: this.contextId,
+    });
+  }
+}

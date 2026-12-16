@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.vendor/
+*.log
+notes/
+tests/e2e/out/

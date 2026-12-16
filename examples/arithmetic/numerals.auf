@@ -1,0 +1,24 @@
+two_plus_two
+------------
+-- Unfold the recursion equations twice, reading 2 as suc 1 and 1 as suc 0.
+l1: $ _ ⊢ 2 + 2 = suc (2 + 1) $ by add_suc
+l2: $ _ ⊢ 2 + 1 = suc (2 + 0) $ by add_suc
+l3: $ _ ⊢ 2 + 0 = 2 $ by add_zero
+l4: $ _ ⊢ suc (2 + 0) = 3 $ by suc_cong [l3]
+l5: $ _ ⊢ 2 + 1 = 3 $ by eq_trans [l2, l4]
+l6: $ _ ⊢ suc (2 + 1) = 4 $ by suc_cong [l5]
+l7: $ _ ⊢ 2 + 2 = 4 $ by eq_trans [l1, l6]
+
+two_times_two
+-------------
+l1: $ _ ⊢ 2 × 2 = 2 × 1 + 2 $ by mul_suc
+l2: $ _ ⊢ 2 × 1 = 2 $ by mul_one
+l3: $ _ ⊢ 2 × 1 + 2 = 2 + 2 $ by add_cong_l [l2]
+l4: $ _ ⊢ 2 + 2 = 4 $ by two_plus_two
+l5: $ _ ⊢ 2 × 2 = 2 + 2 $ by eq_trans [l1, l3]
+l6: $ _ ⊢ 2 × 2 = 4 $ by eq_trans [l5, l4]
+
+two_le_four
+-----------
+l1: $ _ ⊢ 2 + 2 = 4 $ by two_plus_two
+l2: $ _ ⊢ 2 ≤ 4 $ by le_intro [l1]

@@ -1,0 +1,67 @@
+/* Jost for the interface, JuliaMono for code. Declared here rather than
+   by importing the packages' own CSS: fontsource-variable's says
+   format('woff2-variations'), which Bun's CSS printer unquotes into an
+   invalid format(), and browsers then drop the whole src, silently falling
+   back to system fonts.
+
+   JuliaMono rather than Fira Code: Aufbau source is dense with logical and
+   mathematical symbols (⇒ ∘ ↦ ⟦⟧ ≐ ⊗ ⌈⌉, subscript letters), and JuliaMono
+   paints all of them, every one on the same 0.6em advance, so formulas keep
+   to the column grid. Fira Code lacks dozens, and a fallback font would
+   either shift the columns or, if proportional, break them. It is served
+   whole (fontsource's single "latin" file is the complete font), one file
+   per face, each fetched only when a page uses it.
+   tests/fonts.test.ts checks the coverage. */
+
+@font-face {
+  font-family: "Jost Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../node_modules/@fontsource-variable/jost/files/jost-latin-wght-normal.woff2")
+    format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Jost Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../node_modules/@fontsource-variable/jost/files/jost-latin-ext-wght-normal.woff2")
+    format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "JuliaMono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../node_modules/@fontsource/juliamono/files/juliamono-latin-400-normal.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "JuliaMono";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../node_modules/@fontsource/juliamono/files/juliamono-latin-400-italic.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "JuliaMono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("../node_modules/@fontsource/juliamono/files/juliamono-latin-500-normal.woff2")
+    format("woff2");
+}

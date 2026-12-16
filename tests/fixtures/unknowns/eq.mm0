@@ -1,0 +1,13 @@
+-- A tiny equational theory with named unknowns for numbers (`?b`), for the
+-- multi-cursor scenarios.
+delimiter $ ( ) $;
+provable sort wff;
+--| @unknown ?
+sort nat;
+term z: nat; prefix z: $0$ prec max;
+term s (a: nat): nat;
+term eq (a b: nat): wff; infixl eq: $=$ prec 50;
+axiom refl (a: nat): $ a = a $;
+axiom trans (a b c: nat): $ a = b $ > $ b = c $ > $ a = c $;
+theorem one: $ s 0 = s 0 $;
+theorem zero: $ 0 = 0 $;

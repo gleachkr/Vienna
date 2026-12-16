@@ -1,0 +1,11 @@
+one
+---
+l1: $ s 0 = ?b $ by ?
+l2: $ ?b = s 0 $ by ?
+l3: $ s 0 = s 0 $ by trans [l1, l2]
+
+zero
+----
+l1: $ 0 = ?b $ by ?
+l2: $ ?b = 0 $ by ?
+l3: $ 0 = 0 $ by trans [l1, l2]

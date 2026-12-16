@@ -1,0 +1,39 @@
+{
+  "name": "vienna",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "build": "bun scripts/build.ts",
+    "check": "tsc --noEmit",
+    "test": "bun test",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "validate": "bun run check && bun test && biome ci .",
+    "e2e": "bun tests/e2e/run.ts"
+  },
+  "dependencies": {
+    "@aufbau/compiler": "0.0.21-canary.20261215T031657Z.109.g936e72d322d3",
+    "@aufbau/lsp": "0.0.21-canary.20261215T031657Z.109.g936e72d322d3",
+    "@aufbau/verifier": "0.0.21-canary.20261215T031657Z.109.g936e72d322d3",
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/lsp-client": "^6.3.2",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@fontsource-variable/jost": "^5.3.1",
+    "@fontsource/juliamono": "5.2.2",
+    "@lezer/highlight": "^1.2.5",
+    "buffer": "6.0.3",
+    "isomorphic-git": "1.44.19"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.2",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

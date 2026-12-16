@@ -1,0 +1,227 @@
+// End-to-end tests: `bun run e2e`.
+//
+// Starts the dev server with a mirror serving each tests/fixtures/<name> as
+// the repository fixture/<name> (no network, no rate limit), and drives each
+// available browser (headless Chromium and Firefox) through every scenario,
+// each in a fresh browser context. A screenshot of each scenario's end lands
+// in tests/e2e/out/<browser>/.
+//
+//   bun run e2e                          every scenario, every browser found
+//   bun run e2e palette settings         just those scenarios
+//   bun run e2e --browser firefox        just one browser
+//   bun run e2e --site                   against the production build, served
+//                                        under /Vienna/ as GitHub Pages does
+//
+// Browsers are found on the PATH, or named by CHROME and FIREFOX. Naming a
+// browser with --browser makes a missing one an error rather than a skip.
+
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { parseMirrors, resetMirrorCommits } from "../../scripts/mirror";
+import { startServer } from "../../scripts/server";
+import { Chromium, chromiumBinary } from "./chromium";
+import { Firefox, firefoxBinary } from "./firefox";
+import type { Browser } from "./page";
+import { type Context, scenarios } from "./scenarios";
+
+const BROWSERS = {
+  chromium: {
+    binary: chromiumBinary,
+    variable: "CHROME",
+    launch: (b: string) => Chromium.launch(b),
+  },
+  firefox: {
+    binary: firefoxBinary,
+    variable: "FIREFOX",
+    launch: (b: string) => Firefox.launch(b),
+  },
+} as const;
+type BrowserName = keyof typeof BROWSERS;
+
+const args = process.argv.slice(2);
+const wanted: BrowserName[] = [];
+const only = new Set<string>();
+let site = false;
+for (let i = 0; i < args.length; i++) {
+  const arg = args[i] as string;
+  if (arg === "--site") site = true;
+  else if (arg === "--browser" || arg.startsWith("--browser=")) {
+    const value = arg.includes("=")
+      ? arg.slice(arg.indexOf("=") + 1)
+      : (args[++i] ?? "");
+    for (const name of value.split(",")) {
+      if (!(name in BROWSERS)) {
+        console.error(
+          `Unknown browser "${name}". Choose from ${Object.keys(BROWSERS).join(", ")}.`,
+        );
+        process.exit(2);
+      }
+      wanted.push(name as BrowserName);
+    }
+  } else only.add(arg);
+}
+
+const chosen = scenarios.filter((s) => !only.size || only.has(s.name));
+const names = wanted.length
+  ? wanted
+  : (Object.keys(BROWSERS) as BrowserName[]);
+
+const SITE_BASE = "/Vienna/";
+if (site) {
+  const build = Bun.spawnSync(["bun", "scripts/build.ts"], {
+    cwd: resolve(import.meta.dir, "../.."),
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  if (build.exitCode !== 0) process.exit(1);
+}
+
+const control = { apiRequests: 0, refuseApi: false, truncate: false };
+// One fixture served as a plain git repository: git's protocol serves what
+// is committed, so commit a copy.
+/** A git repository holding tests/fixtures/multi, in one commit on main. */
+async function gitRepository(dir: string): Promise<string> {
+  await rm(dir, { recursive: true, force: true });
+  await cp(resolve(import.meta.dir, "../fixtures/multi"), dir, {
+    recursive: true,
+  });
+  for (const command of [
+    ["git", "init", "-q", "-b", "main"],
+    // Pushes to the checked-out branch update the files too.
+    ["git", "config", "receive.denyCurrentBranch", "updateInstead"],
+    ["git", "add", "."],
+    [
+      "git",
+      "-c",
+      "user.name=Vienna",
+      "-c",
+      "user.email=vienna@example.invalid",
+      "commit",
+      "-q",
+      "-m",
+      "fixture",
+    ],
+  ]) {
+    Bun.spawnSync(command, { cwd: dir });
+  }
+  return dir;
+}
+const temp = await mkdtemp(resolve(tmpdir(), "vienna-git-"));
+const gitFixture = await gitRepository(resolve(temp, "multi"));
+// A branch whose name has slashes, and even GitLab's marker, in it.
+Bun.spawnSync(["git", "branch", "feature/-/x"], { cwd: gitFixture });
+// Commits go here, and to the mirror's memory for the forges; both are
+// put back before each scenario.
+const commitRepo = await gitRepository(resolve(temp, "commit"));
+// A repository with no proof files in it yet.
+const emptyRepo = resolve(temp, "empty");
+await mkdir(emptyRepo, { recursive: true });
+await Bun.write(resolve(emptyRepo, "README.md"), "Nothing to prove yet.\n");
+const resetCommits = async () => {
+  resetMirrorCommits();
+  await gitRepository(commitRepo);
+};
+
+const fixture = (name: string) =>
+  resolve(import.meta.dir, "../fixtures", name);
+const server = await startServer({
+  port: 0,
+  mirrors: parseMirrors(
+    [
+      ...["multi", "notation", "unknowns"].map(
+        (name) => `fixture/${name}=${fixture(name)}`,
+      ),
+      // The demo offered on the welcome screen, as it is in this checkout.
+      `demo/arithmetic=${resolve(import.meta.dir, "../../examples/arithmetic")}`,
+      // The same project on other forges, and private ones.
+      `gitlab.com/fixture/group/multi=${fixture("multi")}`,
+      `codeberg.org/fixture/multi=${fixture("multi")}`,
+      `git.example.org/fixture/multi.git=${gitFixture}`,
+      `fixture/secret=${fixture("multi")}`,
+      `gitlab.com/fixture/secret=${fixture("multi")}`,
+      `codeberg.org/fixture/secret=${fixture("multi")}`,
+      `git.example.org/fixture/secret.git=${gitFixture}`,
+      `fixture/commit=${fixture("multi")}`,
+      `fixture/empty=${emptyRepo}`,
+      `gitlab.com/fixture/commit=${fixture("multi")}`,
+      `codeberg.org/fixture/commit=${fixture("multi")}`,
+      `git.example.org/fixture/commit.git=${commitRepo}`,
+    ].join(","),
+  ),
+  mockAuth: true,
+  privateRepos: new Set([
+    "github.com/fixture/secret",
+    "gitlab.com/fixture/secret",
+    "codeberg.org/fixture/secret",
+    "git.example.org/fixture/secret.git",
+  ]),
+  control,
+  site: site
+    ? { dir: resolve(import.meta.dir, "../../dist"), base: SITE_BASE }
+    : undefined,
+});
+const base = new URL(site ? SITE_BASE.slice(1) : "", server.url).href;
+
+let failures = 0;
+let runs = 0;
+for (const name of names) {
+  const spec = BROWSERS[name];
+  const binary = spec.binary();
+  if (!binary) {
+    if (wanted.length) {
+      console.error(
+        `${name}: not found. Put it on the PATH or set ${spec.variable}.`,
+      );
+      failures++;
+    } else console.log(`${name}: not found, skipped`);
+    continue;
+  }
+  const out = resolve(import.meta.dir, "out", site ? `${name}-site` : name);
+  await mkdir(out, { recursive: true });
+  console.log(`${name}:`);
+  const browser: Browser = await spec.launch(binary);
+  for (const scenario of chosen) {
+    runs++;
+    control.apiRequests = 0;
+    control.refuseApi = false;
+    control.truncate = false;
+    const page = await browser.newPage();
+    await resetCommits();
+    const context: Context = {
+      page,
+      base,
+      control,
+      browser: name,
+      commitRepo,
+    };
+    const started = performance.now();
+    try {
+      await scenario.run(context);
+      if (page.errors.length) {
+        throw new Error(`Page errors:\n${page.errors.join("\n")}`);
+      }
+      console.log(
+        `  ok    ${scenario.name} (${Math.round(performance.now() - started)} ms)`,
+      );
+    } catch (error) {
+      failures++;
+      console.log(
+        `  FAIL  ${scenario.name}\n        ${String(error).split("\n").join("\n        ")}`,
+      );
+    } finally {
+      await page
+        .screenshot(resolve(out, `${scenario.name}.png`))
+        .catch(() => {});
+      await page.close().catch(() => {});
+    }
+  }
+  await browser.close();
+}
+
+server.stop(true);
+await rm(temp, { recursive: true, force: true });
+console.log(
+  `\n${runs - failures} passed, ${failures} failed. Screenshots in ${resolve(import.meta.dir, "out")}`,
+);
+process.exit(failures ? 1 : 0);

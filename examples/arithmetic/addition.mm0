@@ -1,0 +1,19 @@
+--| The laws of addition, each by induction from the two recursion
+--| equations in `arith.mm0`.
+
+import "arith.mm0";
+
+--| 0 is an identity on the left too.
+theorem add_zero_left (a: nat): $ _ ⊢ 0 + a = a $;
+--| The recursion equation, mirrored: suc a + b = suc (a + b).
+theorem add_suc_left (a b: nat): $ _ ⊢ suc a + b = suc (a + b) $;
+--| Addition commutes.
+theorem add_comm (a b: nat): $ _ ⊢ a + b = b + a $;
+--| Addition is associative.
+theorem add_assoc (a b c: nat): $ _ ⊢ (a + b) + c = a + (b + c) $;
+--| Addition cancels.
+theorem add_cancel (a b c: nat): $ _ ⊢ a + c = b + c → a = b $;
+--| Adding one is taking the successor.
+theorem add_one (a: nat): $ _ ⊢ a + suc 0 = suc a $;
+--| No number is its own successor.
+theorem suc_ne_self (a: nat): $ _ ⊢ ¬ suc a = a $;

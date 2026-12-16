@@ -1,0 +1,29 @@
+# Vienna's proxy (see index.ts): GitHub sign-in's code exchange.
+#
+# To deploy:
+#
+# 1. Register a GitHub App: callback URL the site's own page
+#    (https://grahamlk.me/Vienna/), expiring user tokens on, OAuth during
+#    installation off, no webhook, repository permission Contents: read and
+#    write. Its client id goes below.
+# 2. From this folder:
+#
+#      bunx wrangler secret put GITHUB_CLIENT_SECRET
+#      bunx wrangler deploy
+#
+# 3. In src/forge/config.ts: the Worker's address as `proxy`, the client id
+#    as `github.clientId`, the app's URL name (github.com/apps/<name>) as
+#    `github.app`.
+#
+# The dev server runs this same code at /__vienna/proxy, without a secret.
+
+name = "vienna-proxy"
+main = "index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# The GitHub App's client id (not a secret).
+GITHUB_CLIENT_ID = "Iv23liKl4BGCYFsW3rn7"
+# Pages allowed to use the proxy: the deployed site. (The dev server has
+# its own stand-in, scripts/server.ts.)
+ALLOWED_ORIGINS = "https://grahamlk.me"

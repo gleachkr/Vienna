@@ -1,0 +1,215 @@
+and_comm
+--------
+l1: $ a ∧ b ⊢ a ∧ b $ by ax
+l2: $ a ∧ b ⊢ b $ by and_elim_r [l1]
+l3: $ a ∧ b ⊢ a $ by and_elim_l [l1]
+l4: $ a ∧ b ⊢ b ∧ a $ by and_intro [l2, l3]
+
+or_comm
+-------
+l1: $ a ∨ b ⊢ a ∨ b $ by ax
+l2: $ a ⊢ a $ by ax
+l3: $ a ⊢ b ∨ a $ by or_intro_r [l2]
+l4: $ b ⊢ b $ by ax
+l5: $ b ⊢ b ∨ a $ by or_intro_l [l4]
+l6: $ a ∨ b ⊢ b ∨ a $ by or_elim [l1, l3, l5]
+
+imp_trans
+---------
+l1: $ a → b ⊢ a → b $ by ax
+l2: $ a ⊢ a $ by ax
+l3: $ a → b , a ⊢ b $ by imp_elim [l1, l2]
+l4: $ b → c ⊢ b → c $ by ax
+l5: $ b → c , a → b , a ⊢ c $ by imp_elim [l4, l3]
+l6: $ a → b , b → c ⊢ a → c $ by imp_intro [l5]
+
+curry
+-----
+l1: $ a ∧ b → c ⊢ a ∧ b → c $ by ax
+l2: $ a , b ⊢ a $ by ax
+l3: $ a , b ⊢ b $ by ax
+l4: $ a , b ⊢ a ∧ b $ by and_intro [l2, l3]
+l5: $ a ∧ b → c , a , b ⊢ c $ by imp_elim [l1, l4]
+l6: $ a ∧ b → c , a ⊢ b → c $ by imp_intro [l5]
+l7: $ a ∧ b → c ⊢ a → b → c $ by imp_intro [l6]
+
+uncurry
+-------
+l1: $ a ∧ b ⊢ a ∧ b $ by ax
+l2: $ a ∧ b ⊢ a $ by and_elim_l [l1]
+l3: $ a ∧ b ⊢ b $ by and_elim_r [l1]
+l4: $ a → b → c ⊢ a → b → c $ by ax
+l5: $ a → b → c , a ∧ b ⊢ b → c $ by imp_elim [l4, l2]
+l6: $ a → b → c , a ∧ b ⊢ c $ by imp_elim [l5, l3]
+l7: $ a → b → c ⊢ a ∧ b → c $ by imp_intro [l6]
+
+and_or_distr
+------------
+l1: $ a ∧ (b ∨ c) ⊢ a ∧ (b ∨ c) $ by ax
+l2: $ a ∧ (b ∨ c) ⊢ b ∨ c $ by and_elim_r [l1]
+-- The case b.
+l3: $ a ∧ (b ∨ c) , b ⊢ a ∧ (b ∨ c) $ by ax
+l4: $ a ∧ (b ∨ c) , b ⊢ a $ by and_elim_l [l3]
+l5: $ a ∧ (b ∨ c) , b ⊢ b $ by ax
+l6: $ a ∧ (b ∨ c) , b ⊢ a ∧ b $ by and_intro [l4, l5]
+l7: $ a ∧ (b ∨ c) , b ⊢ (a ∧ b) ∨ (a ∧ c) $ by or_intro_l [l6]
+-- The case c.
+l8: $ a ∧ (b ∨ c) , c ⊢ a ∧ (b ∨ c) $ by ax
+l9: $ a ∧ (b ∨ c) , c ⊢ a $ by and_elim_l [l8]
+l10: $ a ∧ (b ∨ c) , c ⊢ c $ by ax
+l11: $ a ∧ (b ∨ c) , c ⊢ a ∧ c $ by and_intro [l9, l10]
+l12: $ a ∧ (b ∨ c) , c ⊢ (a ∧ b) ∨ (a ∧ c) $ by or_intro_r [l11]
+l13: $ a ∧ (b ∨ c) ⊢ (a ∧ b) ∨ (a ∧ c) $ by or_elim [l2, l7, l12]
+
+contrapose
+----------
+l1: $ a → b ⊢ a → b $ by ax
+l2: $ a ⊢ a $ by ax
+l3: $ a → b , a ⊢ b $ by imp_elim [l1, l2]
+l4: $ ¬ b ⊢ ¬ b $ by ax
+l5: $ ¬ b , a → b , a ⊢ ⊥ $ by not_elim [l4, l3]
+l6: $ ¬ b , a → b ⊢ ¬ a $ by not_intro [l5]
+l7: $ a → b ⊢ ¬ b → ¬ a $ by imp_intro [l6]
+
+dn_intro
+--------
+l1: $ ¬ a ⊢ ¬ a $ by ax
+l2: $ a ⊢ a $ by ax
+l3: $ ¬ a , a ⊢ ⊥ $ by not_elim [l1, l2]
+l4: $ a ⊢ ¬ ¬ a $ by not_intro [l3]
+
+not_or
+------
+l1: $ ¬ (a ∨ b) ⊢ ¬ (a ∨ b) $ by ax
+l2: $ a ⊢ a $ by ax
+l3: $ a ⊢ a ∨ b $ by or_intro_l [l2]
+l4: $ ¬ (a ∨ b) , a ⊢ ⊥ $ by not_elim [l1, l3]
+l5: $ ¬ (a ∨ b) ⊢ ¬ a $ by not_intro [l4]
+l6: $ b ⊢ b $ by ax
+l7: $ b ⊢ a ∨ b $ by or_intro_r [l6]
+l8: $ ¬ (a ∨ b) , b ⊢ ⊥ $ by not_elim [l1, l7]
+l9: $ ¬ (a ∨ b) ⊢ ¬ b $ by not_intro [l8]
+l10: $ ¬ (a ∨ b) ⊢ ¬ a ∧ ¬ b $ by and_intro [l5, l9]
+
+not_and
+-------
+-- Suppose ¬ a ∨ ¬ b were false: then a and b both hold.
+l1: $ ¬ (¬ a ∨ ¬ b) ⊢ ¬ (¬ a ∨ ¬ b) $ by ax
+l2: $ ¬ a ⊢ ¬ a $ by ax
+l3: $ ¬ a ⊢ ¬ a ∨ ¬ b $ by or_intro_l [l2]
+l4: $ ¬ (¬ a ∨ ¬ b) , ¬ a ⊢ ⊥ $ by not_elim [l1, l3]
+l5: $ ¬ (¬ a ∨ ¬ b) ⊢ ¬ ¬ a $ by not_intro [l4]
+l6: $ ¬ (¬ a ∨ ¬ b) ⊢ a $ by dne [l5]
+l7: $ ¬ b ⊢ ¬ b $ by ax
+l8: $ ¬ b ⊢ ¬ a ∨ ¬ b $ by or_intro_r [l7]
+l9: $ ¬ (¬ a ∨ ¬ b) , ¬ b ⊢ ⊥ $ by not_elim [l1, l8]
+l10: $ ¬ (¬ a ∨ ¬ b) ⊢ ¬ ¬ b $ by not_intro [l9]
+l11: $ ¬ (¬ a ∨ ¬ b) ⊢ b $ by dne [l10]
+l12: $ ¬ (¬ a ∨ ¬ b) ⊢ a ∧ b $ by and_intro [l6, l11]
+-- Which contradicts ¬ (a ∧ b).
+l13: $ ¬ (a ∧ b) ⊢ ¬ (a ∧ b) $ by ax
+l14: $ ¬ (a ∧ b) , ¬ (¬ a ∨ ¬ b) ⊢ ⊥ $ by not_elim [l13, l12]
+l15: $ ¬ (a ∧ b) ⊢ ¬ ¬ (¬ a ∨ ¬ b) $ by not_intro [l14]
+l16: $ ¬ (a ∧ b) ⊢ ¬ a ∨ ¬ b $ by dne [l15]
+
+lem
+---
+l1: $ ¬ (a ∨ ¬ a) ⊢ ¬ (a ∨ ¬ a) $ by ax
+l2: $ a ⊢ a $ by ax
+l3: $ a ⊢ a ∨ ¬ a $ by or_intro_l [l2]
+l4: $ ¬ (a ∨ ¬ a) , a ⊢ ⊥ $ by not_elim [l1, l3]
+l5: $ ¬ (a ∨ ¬ a) ⊢ ¬ a $ by not_intro [l4]
+l6: $ ¬ (a ∨ ¬ a) ⊢ a ∨ ¬ a $ by or_intro_r [l5]
+l7: $ ¬ (a ∨ ¬ a) ⊢ ⊥ $ by not_elim [l1, l6]
+l8: $ _ ⊢ ¬ ¬ (a ∨ ¬ a) $ by not_intro [l7]
+l9: $ _ ⊢ a ∨ ¬ a $ by dne [l8]
+
+peirce
+------
+-- If a failed, a → b would hold vacuously, and then so would a.
+l1: $ ¬ a ⊢ ¬ a $ by ax
+l2: $ a ⊢ a $ by ax
+l3: $ ¬ a , a ⊢ ⊥ $ by not_elim [l1, l2]
+l4: $ ¬ a , a ⊢ b $ by bot_elim [l3]
+l5: $ ¬ a ⊢ a → b $ by imp_intro [l4]
+l6: $ (a → b) → a ⊢ (a → b) → a $ by ax
+l7: $ (a → b) → a , ¬ a ⊢ a $ by imp_elim [l6, l5]
+l8: $ (a → b) → a , ¬ a ⊢ ⊥ $ by not_elim [l1, l7]
+l9: $ (a → b) → a ⊢ ¬ ¬ a $ by not_intro [l8]
+l10: $ (a → b) → a ⊢ a $ by dne [l9]
+l11: $ _ ⊢ ((a → b) → a) → a $ by imp_intro [l10]
+
+all_and
+-------
+l1: $ ∀ x (P x ∧ Q x) ⊢ ∀ x (P x ∧ Q x) $ by ax
+l2: $ ∀ x (P x ∧ Q x) ⊢ P x ∧ Q x $ by all_elim [l1]
+l3: $ ∀ x (P x ∧ Q x) ⊢ P x $ by and_elim_l [l2]
+l4: $ ∀ x (P x ∧ Q x) ⊢ ∀ x P x $ by all_intro [l3]
+l5: $ ∀ x (P x ∧ Q x) ⊢ Q x $ by and_elim_r [l2]
+l6: $ ∀ x (P x ∧ Q x) ⊢ ∀ x Q x $ by all_intro [l5]
+l7: $ ∀ x (P x ∧ Q x) ⊢ ∀ x P x ∧ ∀ x Q x $ by and_intro [l4, l6]
+
+ex_or
+-----
+l1: $ ∃ x (P x ∨ Q x) ⊢ ∃ x (P x ∨ Q x) $ by ax
+-- Some x is P or Q: take it, and look at each case.
+l2: $ P x ⊢ P x $ by ax
+l3: $ P x ⊢ ∃ x P x $ by ex_intro [l2]
+l4: $ P x ⊢ ∃ x P x ∨ ∃ x Q x $ by or_intro_l [l3]
+l5: $ Q x ⊢ Q x $ by ax
+l6: $ Q x ⊢ ∃ x Q x $ by ex_intro [l5]
+l7: $ Q x ⊢ ∃ x P x ∨ ∃ x Q x $ by or_intro_r [l6]
+l8: $ P x ∨ Q x ⊢ P x ∨ Q x $ by ax
+l9: $ P x ∨ Q x ⊢ ∃ x P x ∨ ∃ x Q x $ by or_elim [l8, l4, l7]
+l10: $ ∃ x (P x ∨ Q x) ⊢ ∃ x P x ∨ ∃ x Q x $ by ex_elim [l1, l9]
+
+ex_all_swap
+-----------
+l1: $ ∃ x ∀ y R x y ⊢ ∃ x ∀ y R x y $ by ax
+l2: $ ∀ y R x y ⊢ ∀ y R x y $ by ax
+l3: $ ∀ y R x y ⊢ R x y $ by all_elim [l2]
+l4: $ ∀ y R x y ⊢ ∃ x R x y $ by ex_intro [l3]
+l5: $ ∀ y R x y ⊢ ∀ y ∃ x R x y $ by all_intro [l4]
+l6: $ ∃ x ∀ y R x y ⊢ ∀ y ∃ x R x y $ by ex_elim [l1, l5]
+
+not_ex
+------
+l1: $ ¬ ∃ x P x ⊢ ¬ ∃ x P x $ by ax
+l2: $ P x ⊢ P x $ by ax
+l3: $ P x ⊢ ∃ x P x $ by ex_intro [l2]
+l4: $ ¬ ∃ x P x , P x ⊢ ⊥ $ by not_elim [l1, l3]
+l5: $ ¬ ∃ x P x ⊢ ¬ P x $ by not_intro [l4]
+l6: $ ¬ ∃ x P x ⊢ ∀ x ¬ P x $ by all_intro [l5]
+
+not_all
+-------
+-- If nothing failed to be P, everything would be P.
+l1: $ ¬ ∃ x ¬ P x ⊢ ¬ ∃ x ¬ P x $ by ax
+l2: $ ¬ P x ⊢ ¬ P x $ by ax
+l3: $ ¬ P x ⊢ ∃ x ¬ P x $ by ex_intro [l2]
+l4: $ ¬ ∃ x ¬ P x , ¬ P x ⊢ ⊥ $ by not_elim [l1, l3]
+l5: $ ¬ ∃ x ¬ P x ⊢ ¬ ¬ P x $ by not_intro [l4]
+l6: $ ¬ ∃ x ¬ P x ⊢ P x $ by dne [l5]
+l7: $ ¬ ∃ x ¬ P x ⊢ ∀ x P x $ by all_intro [l6]
+l8: $ ¬ ∀ x P x ⊢ ¬ ∀ x P x $ by ax
+l9: $ ¬ ∀ x P x , ¬ ∃ x ¬ P x ⊢ ⊥ $ by not_elim [l8, l7]
+l10: $ ¬ ∀ x P x ⊢ ¬ ¬ ∃ x ¬ P x $ by not_intro [l9]
+l11: $ ¬ ∀ x P x ⊢ ∃ x ¬ P x $ by dne [l10]
+
+drinker
+-------
+l1: $ _ ⊢ ∀ y P y ∨ ¬ ∀ y P y $ by lem
+-- If everyone drinks, anyone will do.
+l2: $ ∀ y P y , P x ⊢ ∀ y P y $ by ax
+l3: $ ∀ y P y ⊢ P x → ∀ y P y $ by imp_intro [l2]
+l4: $ ∀ y P y ⊢ ∃ x (P x → ∀ y P y) $ by ex_intro [l3]
+-- If someone doesn't, they will do: the implication holds vacuously.
+l5: $ ¬ ∀ y P y ⊢ ∃ y ¬ P y $ by not_all
+l6: $ ¬ P x ⊢ ¬ P x $ by ax
+l7: $ P x ⊢ P x $ by ax
+l8: $ ¬ P x , P x ⊢ ⊥ $ by not_elim [l6, l7]
+l9: $ ¬ P x , P x ⊢ ∀ y P y $ by bot_elim [l8]
+l10: $ ¬ P x ⊢ P x → ∀ y P y $ by imp_intro [l9]
+l11: $ ¬ P x ⊢ ∃ x (P x → ∀ y P y) $ by ex_intro [l10]
+l12: $ ¬ ∀ y P y ⊢ ∃ x (P x → ∀ y P y) $ by ex_elim [l5, l11]
+l13: $ _ ⊢ ∃ x (P x → ∀ y P y) $ by or_elim [l1, l4, l12]
