@@ -22,6 +22,7 @@ import {
 } from "@codemirror/view";
 import type * as lsp from "vscode-languageserver-protocol";
 import { offsetOf } from "../lsp/diagnostics";
+import type { ViennaWorkspace } from "../lsp/workspace";
 import { matchedAt, rank } from "../ui/match";
 import { occurrencesIn, selectUnknown, UNKNOWN_IN_LINE } from "./unknowns";
 
@@ -159,6 +160,12 @@ function schedule(view: EditorView) {
 async function query(view: EditorView, state: { generation: number }) {
   const plugin = LSPPlugin.get(view);
   if (!plugin) return;
+  // The server is shown another text for a moment (see close-goals.ts):
+  // ask once it has this one back.
+  if ((plugin.client.workspace as ViennaWorkspace).isProbing) {
+    schedule(view);
+    return;
+  }
   const generation = ++state.generation;
   const head = view.state.selection.main.head;
   const line = view.state.doc.lineAt(head);
@@ -212,9 +219,9 @@ async function query(view: EditorView, state: { generation: number }) {
 const FILL_UNKNOWN = "vienna.fillUnknown";
 
 /**
- * The server's suggestions, plus "Fill in ?b everywhere" for each named
- * unknown on the line that occurs more than once in its proof. They go
- * before "Admit with sorry!", which stays last.
+ * The server's suggestions, plus "Fill in ?b" for each named unknown on
+ * the line ("everywhere" when it occurs more than once in its proof).
+ * They go before "Admit with sorry!", which stays last.
  */
 function withLocalActions(
   view: EditorView,
@@ -229,9 +236,9 @@ function withLocalActions(
     const at = lineFrom + (match.index ?? 0);
     if (seen.has(name)) continue;
     seen.add(name);
-    if (occurrencesIn(view.state, name, at).length < 2) continue;
+    const many = occurrencesIn(view.state, name, at).length > 1;
     local.push({
-      title: `Fill in ${name} everywhere`,
+      title: many ? `Fill in ${name} everywhere` : `Fill in ${name}`,
       command: { title: "Fill in", command: FILL_UNKNOWN, arguments: [at] },
     });
   }

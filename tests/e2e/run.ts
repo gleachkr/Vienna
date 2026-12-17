@@ -15,14 +15,14 @@
 // Browsers are found on the PATH, or named by CHROME and FIREFOX. Naming a
 // browser with --browser makes a missing one an error rather than a skip.
 
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseMirrors, resetMirrorCommits } from "../../scripts/mirror";
 import { startServer } from "../../scripts/server";
 import { Chromium, chromiumBinary } from "./chromium";
 import { Firefox, firefoxBinary } from "./firefox";
 import type { Browser } from "./page";
+import { makeTemp, sweepProfiles } from "./profiles";
 import { type Context, scenarios } from "./scenarios";
 
 const BROWSERS = {
@@ -67,6 +67,34 @@ const names = wanted.length
   ? wanted
   : (Object.keys(BROWSERS) as BrowserName[]);
 
+// Browsers a killed run left running, and their profiles.
+const swept = await sweepProfiles();
+if (swept.removed) {
+  console.log(
+    `Cleared ${swept.removed} profile${swept.removed === 1 ? "" : "s"} left by earlier runs${swept.killed ? `, stopping ${swept.killed} browser process${swept.killed === 1 ? "" : "es"}` : ""}.`,
+  );
+}
+
+// Interrupted (Ctrl-C, or a timeout's SIGTERM): close the browser first,
+// so it isn't left running with its profile. The handler stays: `timeout`
+// signals the runner and then its whole process group, so a second signal
+// can come while the first is being handled, and without a handler it
+// would end the runner halfway through.
+let current: Browser | null = null;
+let scratch: string | null = null;
+let stopping = false;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.on(signal, async () => {
+    if (stopping) return;
+    stopping = true;
+    await current?.close().catch(() => {});
+    if (scratch) await rm(scratch, { recursive: true, force: true });
+    process.exit(
+      128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 } as const)[signal],
+    );
+  });
+}
+
 const SITE_BASE = "/Vienna/";
 if (site) {
   const build = Bun.spawnSync(["bun", "scripts/build.ts"], {
@@ -107,7 +135,8 @@ async function gitRepository(dir: string): Promise<string> {
   }
   return dir;
 }
-const temp = await mkdtemp(resolve(tmpdir(), "vienna-git-"));
+const temp = await makeTemp("git");
+scratch = temp;
 const gitFixture = await gitRepository(resolve(temp, "multi"));
 // A branch whose name has slashes, and even GitLab's marker, in it.
 Bun.spawnSync(["git", "branch", "feature/-/x"], { cwd: gitFixture });
@@ -129,7 +158,7 @@ const server = await startServer({
   port: 0,
   mirrors: parseMirrors(
     [
-      ...["multi", "notation", "unknowns"].map(
+      ...["multi", "notation", "reach", "unknowns"].map(
         (name) => `fixture/${name}=${fixture(name)}`,
       ),
       // The demo offered on the welcome screen, as it is in this checkout.
@@ -181,6 +210,7 @@ for (const name of names) {
   await mkdir(out, { recursive: true });
   console.log(`${name}:`);
   const browser: Browser = await spec.launch(binary);
+  current = browser;
   for (const scenario of chosen) {
     runs++;
     control.apiRequests = 0;
@@ -217,6 +247,7 @@ for (const name of names) {
     }
   }
   await browser.close();
+  current = null;
 }
 
 server.stop(true);

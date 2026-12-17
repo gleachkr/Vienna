@@ -22,7 +22,8 @@ it, citing earlier lines (`l3`) or the theorem's hypotheses (`#1`).
 Things to try:
 
 - Do the exercises: each proof is an open goal, `by ?`. Put the caret on
-  the `?` and press Alt Enter for rules that fit.
+  the `?` and press Alt Enter for rules that fit. Once the lines are there,
+  Alt Shift Enter closes every open goal that one rule closes from them.
 - Hover a rule's name to see its statement; F12 jumps to it.
 - Open the palette (Ctrl K) and search for a theorem, like `add_comm`.
 - Replace a step's justification with `?`, put the caret on it, and press

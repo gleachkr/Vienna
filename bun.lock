@@ -5,9 +5,9 @@
     "": {
       "name": "vienna",
       "dependencies": {
-        "@aufbau/compiler": "0.0.21-canary.20261215T031657Z.109.g936e72d322d3",
-        "@aufbau/lsp": "0.0.21-canary.20261215T031657Z.109.g936e72d322d3",
-        "@aufbau/verifier": "0.0.21-canary.20261215T031657Z.109.g936e72d322d3",
+        "@aufbau/compiler": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
+        "@aufbau/lsp": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
+        "@aufbau/verifier": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
         "@codemirror/autocomplete": "^6.20.4",
         "@codemirror/commands": "^6.11.2",
         "@codemirror/language": "^6.13.1",
@@ -30,11 +30,11 @@
     },
   },
   "packages": {
-    "@aufbau/compiler": ["@aufbau/compiler@0.0.21-canary.20261215T031657Z.109.g936e72d322d3", "", {}, "sha512-sQVHYAlrFz88zTz/drSa331d5qCUoqfZHEEXIefRmnANDQ/U1YTJ8qx8QZepP78wPZvIPv5qNL5LzSJxMorqjg=="],
+    "@aufbau/compiler": ["@aufbau/compiler@0.0.21-canary.20261217T223009Z.112.gbe4170c01f99", "", {}, "sha512-bgiO0n0MyfK0Ddj7JaCB67pfun8aWssJOQeKAyDBNHmSB6V3fLYrFh6HTIKRjxwkiXwa0sYLGmd4RYKamgyjtQ=="],
 
-    "@aufbau/lsp": ["@aufbau/lsp@0.0.21-canary.20261215T031657Z.109.g936e72d322d3", "", {}, "sha512-SmwNpQ4kbKTqSpt6q6HMLnx4DF9CQB01DzNvqwauo07HL/PjEJ07FCEvznP0Gnk3qNoCA4cY7JLBc12nRqmEBA=="],
+    "@aufbau/lsp": ["@aufbau/lsp@0.0.21-canary.20261217T223009Z.112.gbe4170c01f99", "", {}, "sha512-beh+j1HS3ZtT+BlB9SQkPX7RW0Hq6GH9gX8P5e6IXPH1YMLUEGUsxUuLRDGuLikbEZR6OeylosTy9Qi24otpRw=="],
 
-    "@aufbau/verifier": ["@aufbau/verifier@0.0.21-canary.20261215T031657Z.109.g936e72d322d3", "", {}, "sha512-2cDHU7ACUeYX65S6xiRk7SihE1KefqKXDBudpJSXN72dTzBqZZDPLOAAd3BSWhzW3aElA+I4hHw+79lL8wkmag=="],
+    "@aufbau/verifier": ["@aufbau/verifier@0.0.21-canary.20261217T223009Z.112.gbe4170c01f99", "", {}, "sha512-Y8EIIiJ1hakaLaW/eBHOBrS2xw06c/MC74YsvxTVJ4pIrQHFbWwSB+Z+4DF6hf+RPH87oTK76QZs/5jmluphDg=="],
 
     "@biomejs/biome": ["@biomejs/biome@2.5.2", "", { "optionalDependencies": { "@biomejs/cli-darwin-arm64": "2.5.2", "@biomejs/cli-darwin-x64": "2.5.2", "@biomejs/cli-linux-arm64": "2.5.2", "@biomejs/cli-linux-arm64-musl": "2.5.2", "@biomejs/cli-linux-x64": "2.5.2", "@biomejs/cli-linux-x64-musl": "2.5.2", "@biomejs/cli-win32-arm64": "2.5.2", "@biomejs/cli-win32-x64": "2.5.2" }, "bin": { "biome": "bin/biome" } }, "sha512-VQ3RCqr7JmDIX+w6stWYl+g/3bYofN3q2wDBHUKKc/c7i5QWrFKFBZYCYPWTE6agsUPMIZZe6/CMmVUfUAhkKA=="],
 

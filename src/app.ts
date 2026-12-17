@@ -13,6 +13,7 @@ import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type * as lsp from "vscode-languageserver-protocol";
 import { setChangeBase } from "./editor/changes";
+import { closeInReach } from "./editor/close-goals";
 import { showSuggestions } from "./editor/code-actions";
 import { fileExtensions } from "./editor/setup";
 import { type Conflict, Edits } from "./edits";
@@ -295,6 +296,10 @@ export class App {
           },
           outline: () => {
             this.palette.open("@");
+            return true;
+          },
+          closeInReach: (view) => {
+            void this.closeInReach(view);
             return true;
           },
           linkedHistory: (view, direction) =>
@@ -707,6 +712,8 @@ export class App {
     const file = this.workspace?.getFile(params.uri);
     // A late report on a file since taken out of the project.
     if (!file) return;
+    // A report on text the server was only shown, never in the editor.
+    if (params.version === file.probeVersion) return;
     if (this.awaiting.delete(params.uri)) this.queueRepaint();
     // A report on an older version of an open file would be drawn in the
     // wrong places; the report on the newer one is on its way.
@@ -740,10 +747,11 @@ export class App {
   }
 
   /**
-   * Go to the next error or warning, or with `goals`, the next open goal.
-   * With no problems left, F8 goes through the open goals.
+   * Go to the next error or warning, or with `goals`, the next open goal;
+   * with `back`, the previous one. With no problems left, F8 (and Shift F8)
+   * go through the open goals.
    */
-  private nextProblem(goals = false): void {
+  private nextProblem(goals = false, back = false): void {
     const workspace = this.workspace;
     if (!workspace) return;
     if (!goals && !this.diagnostics.problems().length) goals = true;
@@ -765,23 +773,25 @@ export class App {
     if (!problems.length) return;
     let here = { rank: -1, line: -1, character: -1 };
     if (this.current && this.view) {
-      const head = this.view.state.selection.main.head;
-      const line = this.view.state.doc.lineAt(head);
+      // A problem gone to is selected, start to end: back from its start.
+      const { from, head } = this.view.state.selection.main;
+      const pos = back ? from : head;
+      const line = this.view.state.doc.lineAt(pos);
       here = {
         rank: order.get(this.current.uri) ?? -1,
         line: line.number - 1,
-        character: head - line.from,
+        character: pos - line.from,
       };
     }
-    const after = problems.find(
-      (p) =>
-        p.rank > here.rank ||
-        (p.rank === here.rank &&
-          (p.diagnostic.range.start.line > here.line ||
-            (p.diagnostic.range.start.line === here.line &&
-              p.diagnostic.range.start.character > here.character))),
-    );
-    const target = after ?? problems[0];
+    // Where a problem is, against the caret: negative before, positive after.
+    const against = (p: (typeof problems)[number]) =>
+      p.rank - here.rank ||
+      p.diagnostic.range.start.line - here.line ||
+      p.diagnostic.range.start.character - here.character;
+    const target = back
+      ? ([...problems].reverse().find((p) => against(p) < 0) ??
+        problems.at(-1))
+      : (problems.find((p) => against(p) > 0) ?? problems[0]);
     if (!target) return;
     const file = workspace.getFile(target.uri);
     if (!file) return;
@@ -823,11 +833,29 @@ export class App {
         run: at((v) => void showSuggestions(v)),
       },
       {
+        label: "Close what's in reach",
+        note: "open goals one rule closes · Alt Shift Enter",
+        run: () => {
+          view.focus();
+          void this.closeInReach(view);
+        },
+      },
+      {
         label: "Go to symbol in file…",
         note: `or type @ here · ${mod}Shift O`,
         run: () => setTimeout(() => this.palette.open("@"), 0),
       },
     ];
+  }
+
+  /** Close the open goals in reach in the proof at the caret, and say so. */
+  private async closeInReach(view: EditorView): Promise<void> {
+    this.say("Looking for goals in reach…");
+    try {
+      this.say(await closeInReach(view));
+    } catch (error) {
+      this.say(`Couldn't look for goals in reach: ${String(error)}`);
+    }
   }
 
   /** Every use of the name at the caret, listed in the palette. */
@@ -1138,9 +1166,19 @@ export class App {
       },
       { label: "Next problem", note: "F8", run: () => this.nextProblem() },
       {
+        label: "Previous problem",
+        note: "Shift F8",
+        run: () => this.nextProblem(false, true),
+      },
+      {
         label: "Next open goal",
         note: "or F8, once there are no problems",
         run: () => this.nextProblem(true),
+      },
+      {
+        label: "Previous open goal",
+        note: "or Shift F8, once there are no problems",
+        run: () => this.nextProblem(true, true),
       },
       ...this.editorCommands(),
       {
@@ -1545,7 +1583,7 @@ export class App {
     } else if (event.key === "F8" && !mod && this.workspace) {
       event.preventDefault();
       event.stopPropagation();
-      this.nextProblem();
+      this.nextProblem(false, event.shiftKey);
     }
   }
 

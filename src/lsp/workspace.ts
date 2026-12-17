@@ -53,6 +53,8 @@ export class ProjectFile implements WorkspaceFile {
   pending: ChangeSet | null = null;
   /** Whether the server has been sent this file. */
   opened = false;
+  /** The version last sent as a probe (see ViennaWorkspace.probe). */
+  probeVersion = -1;
 
   constructor(
     readonly uri: string,
@@ -113,6 +115,50 @@ export class ViennaWorkspace extends Workspace {
   private recheck = false;
   /** Opened files, in the order they were opened (dependencies first). */
   private openOrder: ProjectFile[] = [];
+  /** A file the server is being shown as other than it is (see probe). */
+  private probing: {
+    file: ProjectFile;
+    /** Its text as it is, and the changes the server is shown on top. */
+    real: Text;
+    changes: ChangeSet;
+    phase: "send" | "sent" | "restore";
+  } | null = null;
+
+  /** Whether a probe is under way: the server's text isn't the editor's. */
+  get isProbing(): boolean {
+    return this.probing !== null;
+  }
+
+  /**
+   * Show the server an opened file with `changes` made to it (positioned
+   * in its current text), which the editor never shows, while `ask` puts
+   * questions about that text; then send the real text back. The server
+   * checks the probe as it would any version, but its report on it isn't
+   * drawn (`probeVersion`). Edits made meanwhile wait and go after.
+   */
+  async probe<T>(
+    file: ProjectFile,
+    changes: ChangeSet,
+    ask: (doc: Text) => Promise<T>,
+  ): Promise<T> {
+    if (this.probing) throw new Error("A probe is already under way.");
+    // Bring the server up to date, so `changes` apply to what it has.
+    this.client.sync();
+    const real = file.currentDoc();
+    if (file.doc !== real || changes.length !== real.length)
+      throw new Error("The file changed before the probe.");
+    this.probing = { file, real, changes, phase: "send" };
+    try {
+      this.client.sync();
+      return await ask(changes.apply(real));
+    } finally {
+      this.probing.phase = "restore";
+      this.client.sync();
+      this.probing = null;
+      // Anything typed meanwhile.
+      this.client.sync();
+    }
+  }
 
   add(file: ProjectFile): void {
     this.files.push(file);
@@ -187,6 +233,29 @@ export class ViennaWorkspace extends Workspace {
     const updates = [];
     for (const file of this.files) {
       if (!file.opened) continue;
+      const probing = this.probing;
+      if (probing?.file === file) {
+        // One update per file per sync: the client sends each with the
+        // file's version as it stands once all are made.
+        if (probing.phase === "send") {
+          updates.push({ file, prevDoc: file.doc, changes: probing.changes });
+          file.doc = probing.changes.apply(file.doc);
+          file.version++;
+          file.probeVersion = file.version;
+          probing.phase = "sent";
+        } else if (probing.phase === "restore") {
+          updates.push({
+            file,
+            prevDoc: file.doc,
+            changes: probing.changes.invert(probing.real),
+          });
+          file.doc = probing.real;
+          file.version++;
+        } else if (recheck) {
+          this.recheck = true;
+        }
+        continue;
+      }
       if (file.view) {
         const plugin = LSPPlugin.get(file.view);
         if (!plugin) continue;

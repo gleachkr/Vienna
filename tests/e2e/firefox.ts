@@ -3,8 +3,6 @@
 // and the mouse go through input.performActions, so CodeMirror sees real
 // keystrokes, one per character.
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type Browser,
@@ -13,6 +11,7 @@ import {
   Page,
   readStderr,
 } from "./page";
+import { makeTemp, shutDown } from "./profiles";
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 type Listener = (params: Record<string, unknown>) => void;
@@ -86,7 +85,7 @@ export class Firefox implements Browser {
   }
 
   static async launch(binary: string): Promise<Firefox> {
-    const profile = await mkdtemp(join(tmpdir(), "vienna-firefox-"));
+    const profile = await makeTemp("firefox");
     // A clean browser: extensions installed with Firefox itself (a
     // system-wide Tridactyl, say) would otherwise load into the test profile
     // and take keys such as Ctrl-, for themselves. Scope 1 is the profile's
@@ -148,14 +147,10 @@ export class Firefox implements Browser {
   }
 
   async close(): Promise<void> {
-    try {
-      await this.connection.send("browser.close");
-    } catch {
-      // Closing can drop the connection before it answers.
-    }
-    this.process.kill();
-    await this.process.exited;
-    await rm(this.profile, { recursive: true, force: true });
+    // Closing can drop the connection before it answers.
+    await shutDown(this.process, this.profile, () =>
+      this.connection.send("browser.close"),
+    );
   }
 }
 

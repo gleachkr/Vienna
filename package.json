@@ -14,9 +14,9 @@
     "e2e": "bun tests/e2e/run.ts"
   },
   "dependencies": {
-    "@aufbau/compiler": "0.0.21-canary.20261215T031657Z.109.g936e72d322d3",
-    "@aufbau/lsp": "0.0.21-canary.20261215T031657Z.109.g936e72d322d3",
-    "@aufbau/verifier": "0.0.21-canary.20261215T031657Z.109.g936e72d322d3",
+    "@aufbau/compiler": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
+    "@aufbau/lsp": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
+    "@aufbau/verifier": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",

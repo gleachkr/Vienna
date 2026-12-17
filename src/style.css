@@ -608,6 +608,9 @@ button {
 .status {
   display: flex;
   flex-wrap: wrap;
+  /* On the text's baseline: a button, padded for fingers on a touch
+     screen, would otherwise sit lower than the text beside it. */
+  align-items: baseline;
   gap: 2px 20px;
   padding: 5px max(14px, env(safe-area-inset-right))
     calc(5px + env(safe-area-inset-bottom))

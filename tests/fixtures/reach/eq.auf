@@ -1,0 +1,7 @@
+chain
+-----
+l1: $ s 0 = 0 $ by ?
+l2: $ 0 = 0 $ by ?
+l3: $ ?b = ?b $ by ?
+l4: $ 0 = s (s 0) $ by trans [?, #2]
+l5: $ 0 = s (s 0) $ by ?

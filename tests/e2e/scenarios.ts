@@ -139,12 +139,40 @@ export const scenarios: Scenario[] = [
       );
       expect(!/error|warning/.test(text), `expected no problems: ${text}`);
       expect(/7 open goals/.test(text), `expected the 7 open goals: ${text}`);
-      // F8, with no problems, steps through the open goals.
+      // F8, with no problems, steps through the open goals; Shift F8 back.
+      const goalLine = async (what: string) => {
+        await page.waitFor(
+          "/by \\?\\s*$/.test(document.querySelector('.cm-activeLine')?.textContent ?? '')",
+          what,
+        );
+        return page.eval<string>(
+          "document.querySelector('.cm-activeLineGutter')?.textContent ?? ''",
+        );
+      };
+      await page.press("F8");
+      const first = await goalLine("the caret on an open goal");
       await page.press("F8");
       await page.waitFor(
-        "/by \\?\\s*$/.test(document.querySelector('.cm-activeLine')?.textContent ?? '')",
-        "the caret on an open goal",
+        `document.querySelector('.cm-activeLineGutter')?.textContent !== ${JSON.stringify(first)}`,
+        "the caret to move on",
       );
+      const second = await goalLine("the caret on the next open goal");
+      expect(
+        Number(second) > Number(first),
+        `expected ${second} after ${first}`,
+      );
+      await page.press("F8", "shift");
+      await page.waitFor(
+        `document.querySelector('.cm-activeLineGutter')?.textContent === ${JSON.stringify(first)}`,
+        "Shift F8 back to the first open goal",
+      );
+      await page.press("F8", "shift");
+      await page.waitFor(
+        `document.querySelector('.cm-activeLineGutter')?.textContent !== ${JSON.stringify(first)}`,
+        "Shift F8 round to the last open goal",
+      );
+      const last = await goalLine("the caret on the last open goal");
+      expect(Number(last) > Number(second), `expected ${last} last`);
       await page.press("k", "ctrl");
       await page.type("check every file");
       await page.press("Enter");
@@ -1645,6 +1673,87 @@ export const scenarios: Scenario[] = [
       await page.waitFor(
         `${lineWith("l1: $ 0 = 0 $ by ?")} && ${lineWith("l2: $ 0 = 0 $ by ?")}`,
         "both of the second proof's ?b filled",
+      );
+      // An unknown with one occurrence is offered too, without "everywhere".
+      await page.caret("?b", 1);
+      await page.press("Enter", "alt");
+      await page.waitFor(
+        "document.querySelector('.vienna-menu button')",
+        "the suggestions",
+      );
+      await page.type("fill");
+      await page.waitFor(
+        "document.querySelector('.vienna-menu button.active')?.textContent === 'Fill in ?b'",
+        "the fill suggestion for a single ?b",
+      );
+      await page.press("Enter");
+      await page.type("s 0");
+      // The first proof has the same line now; this one makes two.
+      await page.waitFor(
+        "[...document.querySelectorAll('.cm-line')].filter(l => l.textContent === 'l1: $ s 0 = s 0 $ by ?').length === 2 && ![...document.querySelectorAll('.cm-line')].some(l => l.textContent.includes('?b'))",
+        "the third proof's ?b filled",
+      );
+    },
+  },
+  {
+    // Alt-Shift-Enter closes every open goal in the proof that one rule
+    // closes, as `exact?` finds it there, without the editor ever showing
+    // `exact?`; the goal out of reach stays, and so does the line with a
+    // named unknown. One undo takes it all back.
+    name: "close-in-reach",
+    async run(context) {
+      await open(context, "eq.auf", "fixture/reach");
+      const { page } = context;
+      await page.waitFor(
+        "/5 open goals/.test(document.querySelector('#status')?.textContent ?? '')",
+        "the proof checked",
+      );
+      await page.eval(() => {
+        const w = window as unknown as { sawProbe: boolean };
+        w.sawProbe = false;
+        new MutationObserver(() => {
+          const text = document.querySelector(".cm-content")?.textContent;
+          if (text?.includes("exact?")) w.sawProbe = true;
+        }).observe(document.querySelector(".cm-content") as Node, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+      });
+      await page.caret("l2");
+      await page.press("Enter", "alt", "shift");
+      const note =
+        "(document.querySelector('#status .status-note')?.textContent ?? '')";
+      await page.waitFor(
+        `${note} === 'Closed 3 of 5 open goals.'`,
+        "the report",
+      );
+      const lines = await page.eval<string[]>(
+        "[...document.querySelectorAll('.cm-line')].map(l => l.textContent)",
+      );
+      expect(
+        JSON.stringify(lines.slice(2, 7)) ===
+          JSON.stringify([
+            "l1: $ s 0 = 0 $ by ?",
+            "l2: $ 0 = 0 $ by refl",
+            "l3: $ ?b = ?b $ by ?",
+            "l4: $ 0 = s (s 0) $ by trans [#1, #2]",
+            "l5: $ 0 = s (s 0) $ by trans [#1, #2]",
+          ]),
+        `the goals in reach closed, the others left: ${JSON.stringify(lines)}`,
+      );
+      expect(
+        !(await page.eval<boolean>("window.sawProbe")),
+        "the editor never showed exact?",
+      );
+      await page.waitFor(
+        "/2 open goals/.test(document.querySelector('#status')?.textContent ?? '')",
+        "the server checking the closed proof",
+      );
+      await page.press("z", "ctrl");
+      await page.waitFor(
+        `${lineWith("l2: $ 0 = 0 $ by ?")} && ${lineWith("l4: $ 0 = s (s 0) $ by trans [?, #2]")} && ${lineWith("l5: $ 0 = s (s 0) $ by ?")}`,
+        "one undo reopening all three",
       );
     },
   },

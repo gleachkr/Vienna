@@ -2,9 +2,6 @@
 // Input.insertText and keys Input.dispatchKeyEvent, both trusted events, so
 // CodeMirror sees real input.
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   type Browser,
   findBinary,
@@ -12,6 +9,7 @@ import {
   Page,
   readStderr,
 } from "./page";
+import { makeTemp, shutDown } from "./profiles";
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 type Listener = (params: Record<string, unknown>, sessionId?: string) => void;
@@ -83,7 +81,7 @@ export class Chromium implements Browser {
   ) {}
 
   static async launch(binary: string): Promise<Chromium> {
-    const profile = await mkdtemp(join(tmpdir(), "vienna-chromium-"));
+    const profile = await makeTemp("chromium");
     const child = Bun.spawn(
       [
         binary,
@@ -136,9 +134,9 @@ export class Chromium implements Browser {
   }
 
   async close(): Promise<void> {
-    this.process.kill();
-    await this.process.exited;
-    await rm(this.profile, { recursive: true, force: true });
+    await shutDown(this.process, this.profile, () =>
+      this.connection.send("Browser.close"),
+    );
   }
 }
 

@@ -10,9 +10,15 @@ delimiter $ ( ) , [ ] $;
 
 -- ------------------------------------------------------------- formulas
 
+--| Formulas. One not yet known can be named `?φa`, `?φb`, ... and worked
+--| out from the lines that use it.
 --| @hole _wff
+--| @unknown ?φ
 sort wff;
+--| Contexts: sets of assumptions. One not yet known can be named `?Γa`,
+--| `?Γb`, ... and worked out from the lines that use it.
 --| @hole _ctx
+--| @unknown ?Γ
 sort ctx;
 provable sort seq;
 

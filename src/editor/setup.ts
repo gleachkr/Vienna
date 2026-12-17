@@ -242,13 +242,143 @@ const theme = EditorView.theme({
     { color: "var(--paper)", opacity: "0.7" },
   ".cm-panels": { backgroundColor: "var(--panel)", color: "var(--ink)" },
   ".cm-panels-bottom": { borderTop: "1px solid var(--rule)" },
-  ".cm-searchMatch": { backgroundColor: "var(--gold-wash)", outline: "none" },
+  ".cm-panels-top": { borderBottom: "1px solid var(--rule)" },
+  ".cm-searchMatch": {
+    backgroundColor: "var(--gold-wash)",
+    outline: "none",
+    borderRadius: "1px",
+  },
+  // The match the caret is on: the wash, ruled underneath in gold.
+  ".cm-searchMatch.cm-searchMatch-selected": {
+    backgroundColor: "var(--selection)",
+    boxShadow: "inset 0 -1.5px 0 var(--gold)",
+  },
   ".cm-selectionMatch": { backgroundColor: "var(--active-line)" },
   ".cm-vienna-occurrence": { backgroundColor: "var(--occurrence)" },
-  ".cm-panels-top": { borderBottom: "1px solid var(--rule)" },
-  // The rename box: CodeMirror's dialog, in the workbench's style.
-  // Doubled class: CodeMirror's own .cm-dialog padding would win a tie.
-  ".cm-lsp-rename-panel.cm-dialog": {
+  // A bracket and its partner, boxed; one with no partner, in red.
+  "&.cm-focused .cm-matchingBracket, .cm-matchingBracket": {
+    backgroundColor: "transparent",
+    outline: "1px solid color-mix(in srgb, var(--gold) 70%, transparent)",
+    borderRadius: "1px",
+  },
+  "&.cm-focused .cm-nonmatchingBracket, .cm-nonmatchingBracket": {
+    backgroundColor: "transparent",
+    color: "var(--bad)",
+  },
+
+  // CodeMirror's panels (search, go to line, rename, problems), in the
+  // workbench's style. Its own rules for these are as specific as these
+  // and come first, so these win.
+  ".cm-panels .cm-textfield": {
+    font: "inherit",
+    fontFamily: "var(--mono)",
+    fontSize: "13px",
+    color: "var(--ink)",
+    backgroundColor: "var(--paper)",
+    border: "1.5px solid var(--rule)",
+    borderRadius: "0",
+    padding: "3px 6px",
+    margin: "0",
+    lineHeight: "1.3",
+    outline: "none",
+  },
+  ".cm-panels .cm-textfield:focus": { borderColor: "var(--ink)" },
+  ".cm-panels .cm-textfield::placeholder": { color: "var(--muted)" },
+  ".cm-panels .cm-button": {
+    font: "inherit",
+    fontSize: "13px",
+    color: "var(--ink)",
+    backgroundColor: "transparent",
+    backgroundImage: "none",
+    border: "1.5px solid var(--rule)",
+    borderRadius: "0",
+    padding: "3px 10px",
+    margin: "0",
+    lineHeight: "1.3",
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  },
+  ".cm-panels .cm-button:hover": {
+    borderColor: "var(--ink)",
+    backgroundImage: "none",
+  },
+  ".cm-panels .cm-button:active": {
+    backgroundColor: "var(--select)",
+    backgroundImage: "none",
+  },
+  // A dialog's one action (Go, Rename) in ink.
+  ".cm-panels .cm-dialog .cm-button[type=submit]": {
+    color: "var(--paper)",
+    backgroundColor: "var(--ink)",
+    borderColor: "var(--ink)",
+  },
+  ".cm-panels .cm-dialog-close, .cm-panel.cm-search [name=close], .cm-panel.cm-panel-lint [name=close]":
+    {
+      font: "inherit",
+      fontSize: "16px",
+      lineHeight: "1",
+      color: "var(--muted)",
+      background: "none",
+      border: "none",
+      padding: "2px 4px",
+      cursor: "pointer",
+    },
+  ".cm-panels .cm-dialog-close:hover, .cm-panel.cm-search [name=close]:hover, .cm-panel.cm-panel-lint [name=close]:hover":
+    { color: "var(--ink)" },
+
+  // Find and replace: the two fields, then their buttons, in columns.
+  ".cm-panel.cm-search": {
+    display: "grid",
+    gridTemplateColumns: "minmax(10em, 22em) repeat(6, auto) 1fr",
+    alignItems: "center",
+    justifyItems: "start",
+    gap: "6px",
+    padding: "8px 40px 8px 12px",
+    fontFamily: "var(--ui)",
+    fontSize: "13.5px",
+  },
+  ".cm-panel.cm-search br": { display: "none" },
+  ".cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label":
+    { margin: "0" },
+  ".cm-panel.cm-search .cm-textfield": {
+    width: "100%",
+    boxSizing: "border-box",
+  },
+  ".cm-panel.cm-search .cm-button": { justifySelf: "stretch" },
+  ".cm-panel.cm-search .cm-textfield[name=replace]": { gridColumn: "1" },
+  ".cm-panel.cm-search label": {
+    display: "flex",
+    alignItems: "center",
+    gap: "5px",
+    fontSize: "13px",
+    color: "var(--muted)",
+    whiteSpace: "nowrap",
+    cursor: "pointer",
+  },
+  ".cm-panel.cm-search label:first-of-type": { marginLeft: "10px" },
+  ".cm-panel.cm-search label:hover": { color: "var(--ink)" },
+  ".cm-panel.cm-search input[type=checkbox]": {
+    margin: "0",
+    accentColor: "var(--ink)",
+  },
+  ".cm-panel.cm-search [name=close]": {
+    position: "absolute",
+    top: "10px",
+    right: "10px",
+  },
+  // On a phone: each field across the panel, its buttons below it.
+  "@media (max-width: 640px)": {
+    ".cm-panel.cm-search": {
+      display: "flex",
+      flexWrap: "wrap",
+      padding: "8px 36px 8px 12px",
+    },
+    ".cm-panel.cm-search .cm-textfield": { flexBasis: "100%" },
+    ".cm-panel.cm-search label:first-of-type": { marginLeft: "4px" },
+  },
+
+  // Go to line and rename.
+  ".cm-panels .cm-dialog": {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
@@ -256,50 +386,53 @@ const theme = EditorView.theme({
     fontFamily: "var(--ui)",
     fontSize: "13.5px",
   },
-  ".cm-lsp-rename-panel form": {
+  ".cm-panels .cm-dialog form": {
     display: "flex",
     alignItems: "center",
     gap: "8px",
   },
-  ".cm-lsp-rename-panel.cm-dialog label": {
+  ".cm-panels .cm-dialog label": {
     display: "flex",
     alignItems: "center",
+    gap: "8px",
     color: "var(--muted)",
     fontSize: "13.5px",
+    whiteSpace: "pre",
   },
-  ".cm-lsp-rename-panel input": {
-    font: "inherit",
-    fontFamily: "var(--mono)",
-    fontSize: "13px",
-    color: "var(--ink)",
-    background: "var(--paper)",
-    border: "1.5px solid var(--ink)",
-    borderRadius: "0",
-    padding: "3px 6px",
-    marginLeft: "8px",
-    lineHeight: "1.3",
+  ".cm-panels .cm-dialog .cm-dialog-close": { position: "static" },
+  ".cm-panels .cm-dialog input[name=line]": { width: "9ch" },
+
+  // Problems (Ctrl Shift M): each one's first line in ink, the rest of
+  // its message muted, as in the hover.
+  ".cm-panel.cm-panel-lint": {
+    fontFamily: "var(--ui)",
+    fontSize: "13.5px",
   },
-  ".cm-lsp-rename-panel .cm-button": {
-    font: "inherit",
-    color: "var(--paper)",
-    background: "var(--ink)",
-    backgroundImage: "none",
-    border: "1.5px solid var(--ink)",
-    borderRadius: "0",
-    padding: "3px 12px",
-    lineHeight: "1.3",
-    cursor: "pointer",
+  ".cm-panel.cm-panel-lint ul": {
+    maxHeight: "min(16em, 30vh)",
+    outline: "none",
   },
-  ".cm-lsp-rename-panel .cm-dialog-close": {
-    position: "static",
-    font: "inherit",
-    fontSize: "16px",
-    lineHeight: "1",
+  ".cm-panel.cm-panel-lint ul li.cm-diagnostic": {
     color: "var(--muted)",
-    background: "none",
-    border: "none",
-    padding: "0 4px",
+    padding: "6px 40px 6px 12px",
+    borderBottom: "1px solid var(--rule)",
     cursor: "pointer",
+  },
+  ".cm-panel.cm-panel-lint ul li.cm-diagnostic::first-line": {
+    color: "var(--ink)",
+  },
+  ".cm-panel.cm-panel-lint ul [aria-selected]": {
+    backgroundColor: "var(--select)",
+    color: "var(--muted)",
+  },
+  ".cm-panel.cm-panel-lint ul:focus [aria-selected]": {
+    backgroundColor: "var(--gold-wash)",
+    color: "var(--muted)",
+  },
+  ".cm-panel.cm-panel-lint [name=close]": {
+    position: "absolute",
+    top: "6px",
+    right: "10px",
   },
   // The highlighted suggestion, previewed in place: lines as CodeMirror
   // pads them (.cm-line), the ones it would change on a gold wash.
@@ -340,6 +473,8 @@ export interface FileExtensionsOptions {
   commands: {
     references: (view: EditorView) => boolean;
     outline: () => boolean;
+    /** Close every open goal in reach in the proof at the caret. */
+    closeInReach: (view: EditorView) => boolean;
     /** Undo or redo an edit made across files, if that's what's next. */
     linkedHistory: (view: EditorView, direction: "undo" | "redo") => boolean;
   };
@@ -365,7 +500,20 @@ export function fileExtensions(options: FileExtensionsOptions): Extension {
     steadyCompletionColumns,
     aufbauLanguage(),
     EditorState.tabSize.of(2),
-    EditorState.phrases.of({ rename: "Rename", close: "Close" }),
+    // CodeMirror's labels, in sentence case as elsewhere in Vienna.
+    EditorState.phrases.of({
+      rename: "Rename",
+      close: "Close",
+      next: "Next",
+      previous: "Previous",
+      all: "All",
+      "match case": "Match case",
+      regexp: "Regexp",
+      "by word": "Whole word",
+      replace: "Replace",
+      "replace all": "Replace all",
+      go: "Go",
+    }),
     EditorView.contentAttributes.of({
       spellcheck: "false",
       "aria-label": "Editor",
@@ -409,6 +557,7 @@ export function fileExtensions(options: FileExtensionsOptions): Extension {
         run: (view) => options.commands.references(view),
         preventDefault: true,
       },
+      { key: "Alt-Shift-Enter", run: options.commands.closeInReach },
       {
         key: "Mod-Shift-o",
         run: () => options.commands.outline(),

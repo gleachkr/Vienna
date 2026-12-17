@@ -9,3 +9,7 @@ zero
 l1: $ 0 = ?b $ by ?
 l2: $ ?b = 0 $ by ?
 l3: $ 0 = 0 $ by trans [l1, l2]
+
+once
+----
+l1: $ ?b = s 0 $ by ?
