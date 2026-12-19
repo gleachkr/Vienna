@@ -108,9 +108,11 @@ async function githubRaw(
 ): Promise<Response> {
   const { spec, commit } = snapshot;
   if (context.token) {
-    const sha = [...snapshot.files, ...(snapshot.others ?? [])].find(
-      (f) => f.path === path,
-    )?.sha;
+    const sha = [
+      ...snapshot.files,
+      ...(snapshot.others ?? []),
+      ...(snapshot.manifest ? [snapshot.manifest] : []),
+    ].find((f) => f.path === path)?.sha;
     if (sha) {
       const url = `${githubApi(spec)}/git/blobs/${sha}`;
       return forgeGet(url, context, "application/vnd.github.raw+json");

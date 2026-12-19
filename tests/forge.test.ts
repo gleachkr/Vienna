@@ -257,6 +257,36 @@ describe("the GitHub reader", () => {
     expect(calls[1]).toContain("/git/blobs/3 (signed in)");
   });
 
+  test("reads vienna.toml by the API when signed in, as any file", async () => {
+    // A private repository's manifest isn't on the raw host to anyone.
+    const withManifest = {
+      ...tree,
+      tree: [
+        ...tree.tree,
+        { type: "blob", path: "spec/vienna.toml", sha: "6", size: 9 },
+      ],
+    };
+    const manifestRoutes: Route[] = [
+      [/\/git\/trees\/deadbeef/, () => Response.json(withManifest)],
+      [/\/git\/blobs\/6$/, () => new Response("[plugins]")],
+      ...routes,
+    ];
+    const snapshot = await github.snapshot(
+      gh({ owner: "o", repo: "r", path: "spec" }),
+      context(fakeFetch(manifestRoutes)),
+    );
+    expect(snapshot.manifest?.path).toBe("spec/vienna.toml");
+    const calls: string[] = [];
+    expect(
+      await github.read(
+        snapshot,
+        "spec/vienna.toml",
+        context(fakeFetch(manifestRoutes, calls), "t"),
+      ),
+    ).toBe("[plugins]");
+    expect(calls[0]).toContain("/git/blobs/6 (signed in)");
+  });
+
   test("reads a file's bytes as they are, by the same ways", async () => {
     const snapshot = await github.snapshot(
       gh({ owner: "o", repo: "r", path: "spec" }),
