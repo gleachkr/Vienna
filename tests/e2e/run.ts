@@ -203,6 +203,17 @@ const typesRepo = resolve(temp, "types");
 await cp(resolve(import.meta.dir, "../fixtures/types"), typesRepo, {
   recursive: true,
 });
+// And one whose own plugin uses each thing Vienna gives plugins that its
+// own plugins don't (tests/fixtures/kit), with a file too large to hand a
+// plugin (over 25 MB): written here, not kept in the fixture.
+const kitRepo = resolve(temp, "kit");
+await cp(resolve(import.meta.dir, "../fixtures/kit"), kitRepo, {
+  recursive: true,
+});
+await Bun.write(
+  resolve(kitRepo, "notes/huge.bin"),
+  new Uint8Array(26 * 2 ** 20),
+);
 // Another repository's fixtures.
 const suiteRepos = suite ? await suite.repositories(temp) : {};
 const resetCommits = async () => {
@@ -236,6 +247,7 @@ const server = await startServer({
       `fixture/blueprint=${blueprintRepo}`,
       `fixture/wasm=${wasmRepo}`,
       `fixture/types=${typesRepo}`,
+      `fixture/kit=${kitRepo}`,
       ...Object.entries(suiteRepos).map(
         ([name, dir]) => `fixture/${name}=${dir}`,
       ),
@@ -276,6 +288,10 @@ await Bun.write(
 await Bun.write(
   resolve(typesRepo, "vienna.toml"),
   `[plugins.notes]\nurl = "${forge("fixture/types/main/plugin/")}"\n`,
+);
+await Bun.write(
+  resolve(kitRepo, "vienna.toml"),
+  `[plugins.kit]\nurl = "${forge("fixture/kit/main/plugin/")}"\nsettings = { greeting = "Hello from vienna.toml" }\n`,
 );
 await Bun.write(
   resolve(blueprintRepo, "vienna.toml"),

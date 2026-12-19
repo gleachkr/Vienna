@@ -1865,6 +1865,195 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    // What Vienna gives plugins that its own don't use, by a plugin made
+    // to use each (tests/fixtures/kit): a file type's language features,
+    // one registered once it runs; a view, given the listing, a binary
+    // file, a file too large refused, a cache (kept, measured in the
+    // settings, and cleared), a setting from vienna.toml, a worker of its
+    // own and the caret, with a link back to the editor; and a download.
+    name: "plugin-kit",
+    async run(context) {
+      const { page } = context;
+      await open(context, "eq.auf", "fixture/kit");
+      await allowPlugins(page, ["May keep files in this browser"]);
+      const a = '#files [data-path="notes/a.kit"]';
+      await page.waitFor(`!!document.querySelector('${a}')`, "a.kit listed");
+      await page.click({ selector: a });
+      await page.waitFor(currentIs("notes/a.kit"), "a.kit open");
+
+      // Its diagnostics, semantic tokens and outline.
+      await page.waitFor(
+        "[...document.querySelectorAll('.cm-lintRange-error')].some(e => e.textContent === 'nope')",
+        "the plugin's error on `use nope`",
+      );
+      await page.waitFor(
+        "[...document.querySelectorAll('.cm-sem-keyword')].some(e => e.textContent === 'def')",
+        "`def` highlighted by the plugin's semantic tokens",
+      );
+      await page.waitFor(
+        "(document.querySelector('#outline')?.textContent ?? '').includes('greet')",
+        "greet in the outline",
+      );
+      // Hover, which it registers once it runs (dynamic registration).
+      await page.hover({ text: "greet" });
+      await page.waitFor(
+        "(document.querySelector('.cm-tooltip-hover')?.textContent ?? '').includes('defined in notes/a.kit, line 1')",
+        "the plugin's hover",
+      );
+      // Completion, on a line of its own.
+      await page.caret("nope", 4);
+      await page.press("Enter");
+      await page.type("use g");
+      await page.waitFor(completionShows("greet"), "greet offered");
+      await Bun.sleep(300); // CodeMirror's interactionDelay
+      await page.press("Enter");
+      await page.waitFor(
+        "[...document.querySelectorAll('.cm-line')].filter(l => l.textContent === 'use greet').length === 2",
+        "greet written in",
+      );
+      // Rename, in both its lines.
+      await page.caret("greet");
+      await page.press("F2");
+      await page.waitFor(
+        "document.querySelector('.cm-lsp-rename-panel input')",
+        "the rename box",
+      );
+      await page.eval(
+        "document.querySelector('.cm-lsp-rename-panel input').value = 'hello'",
+      );
+      await page.press("Enter");
+      await page.waitFor(
+        `${lineWith("def hello")} && !${lineWith("greet")}`,
+        "the rename",
+      );
+      // Definition, in another file.
+      await page.caret("part", 1);
+      await page.press("F12");
+      await page.waitFor(currentIs("notes/b.kit"), "b.kit, where part is");
+      await page.waitFor(
+        "document.querySelector('.cm-activeLine')?.textContent === 'def part'",
+        "the caret on part's def",
+      );
+
+      // The view: what the plugin was given.
+      await showView(page, "Show Kit");
+      const probes = async () =>
+        Object.assign(
+          {},
+          ...(await page.inFrames(() =>
+            Object.fromEntries(
+              [...document.querySelectorAll("[data-probe]")].map((li) => [
+                (li as HTMLElement).dataset.probe,
+                li.textContent,
+              ]),
+            ),
+          )),
+        ) as Record<string, string>;
+      const wanted: Record<string, (said: string) => boolean> = {
+        list: (s) => s === "a.kit, b.kit, huge.bin, pixel.png",
+        read: (s) => s === "pixel.png: 69 bytes, a PNG",
+        huge: (s) =>
+          s.includes("huge.bin is 26.0 MB") && s.includes("up to 25 MB"),
+        cache: (s) => s === "cache: 3000 bytes kept and given back",
+        setting: (s) => s === "greeting: Hello from vienna.toml",
+        worker: (s) => s === "a worker of its own: 21 × 2 = 42",
+        caret: (s) => s === "caret: notes/b.kit, line 2",
+        layout: (s) => s === "in its place",
+      };
+      for (const start = Date.now(); ; ) {
+        const said = await probes();
+        const wrong = Object.entries(wanted).filter(
+          ([probe, ok]) => !ok(said[probe] ?? ""),
+        );
+        if (!wrong.length) break;
+        if (Date.now() - start > 20_000)
+          throw new Error(
+            `The Kit view said: ${JSON.stringify(said)} (wrong: ${wrong.map(([p]) => p).join(", ")})`,
+          );
+        await Bun.sleep(100);
+      }
+      // Side by side: the view told, and the editor back beside it.
+      await page.click({
+        selector: '#plugin-view [data-action="split-view"]',
+      });
+      for (const start = Date.now(); ; ) {
+        if ((await probes()).layout === "beside the editor") break;
+        if (Date.now() - start > 10_000)
+          throw new Error("The Kit view wasn't told it's beside the editor.");
+        await Bun.sleep(100);
+      }
+      // Its link: back in the editor, at what it names.
+      await page.waitFor(
+        `document.querySelector('${a}')?.getClientRects().length > 0`,
+        "the files, beside the view",
+      );
+      // Chromium hit-tests the view's frame (another origin's) where it
+      // was a moment ago, over the whole page, for a frame or two: a click
+      // that soon goes into it. Again until it takes.
+      for (let tries = 1; ; tries++) {
+        await page.click({ selector: a });
+        try {
+          await page.waitFor(currentIs("notes/a.kit"), "a.kit again", 500);
+          break;
+        } catch (error) {
+          if (tries >= 10) throw error;
+        }
+      }
+      await page.clickInFrame("#plugin-view iframe", "#go");
+      await page.waitFor(
+        currentIs("notes/b.kit"),
+        "b.kit, by the view's link",
+      );
+      await page.waitFor(
+        "document.querySelector('.cm-activeLine')?.textContent === 'def part'",
+        "the caret on part's def, by the view's link",
+      );
+
+      // A download: its command, from the palette, caught here.
+      await page.eval(`(() => {
+        window.__saved = null;
+        const click = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () {
+          if (!this.download) return click.call(this);
+          const name = this.download;
+          fetch(this.href).then((r) => r.text()).then((text) => {
+            window.__saved = { name, text };
+          });
+        };
+      })()`);
+      await page.press("k", "ctrl");
+      await page.waitFor(
+        "!document.querySelector('#palette').hidden",
+        "the palette",
+      );
+      await page.type("Export Kit notes");
+      await page.press("Enter");
+      await page.waitFor(
+        "window.__saved?.name === 'kit-notes.txt' && window.__saved.text.includes('def hello') && window.__saved.text.includes('def part')",
+        "kit-notes.txt, downloaded",
+      );
+
+      // What it keeps in this browser, in the settings: and cleared.
+      await page.press(",", "ctrl");
+      await page.waitFor(
+        "document.querySelector('#settings').open",
+        "the settings",
+      );
+      const kept =
+        "[...document.querySelectorAll('#settings .kept-state')].map(s => s.textContent)";
+      await page.waitFor(
+        `${kept}.some(t => t.startsWith('1 file, '))`,
+        "what Kit keeps",
+      );
+      await page.click({ selector: "#settings .kept button" });
+      await page.waitFor(
+        `${kept}.includes('Nothing')`,
+        "what it kept, cleared",
+      );
+      await page.press("Escape");
+    },
+  },
+  {
     // A repository's vienna.toml names Vienna's citations plugin by URL.
     // Vienna asks before running it, says what it sees and reaches, and
     // remembers the answer; the plugin's diagnostic fades the line nothing
