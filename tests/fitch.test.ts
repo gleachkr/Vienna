@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseSpec, SurfaceLanguage } from "@aufbau/syntax";
+import { aufBlocks } from "@aufbau/vienna-project/auf";
+import { marksOf } from "@aufbau/vienna-project/marks";
+import { joinedTheory, theoryUri } from "@aufbau/vienna-project/theory";
 import {
   type FitchLine,
   type FitchRoles,
@@ -21,9 +24,6 @@ import {
 } from "../plugins/fitch/fitch-text";
 import { fitchToAuf } from "../plugins/fitch/forward";
 import { fitchSource } from "../plugins/fitch/reverse";
-import { joinedTheory, theoryUri } from "../plugins/fitch/theory";
-import { aufBlocks } from "../plugins/lib/auf";
-import { marksOf } from "../plugins/lib/marks";
 
 // forallx: Calgary, from Aufbau-Server, and proofs in the shape its Fitch
 // translator writes them (tests/fixtures/fitch).

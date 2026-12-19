@@ -3,8 +3,8 @@
 // copies. Bundled means the app's dependencies, the packages the plugins
 // import, and what those depend on, read from node_modules; a few listed
 // may not end up in a bundle, which does no harm. Files the plugins pin
-// and Vienna downloads (compilers, TeX and Typst's files) aren't ours to
-// list: they come from their own hosts.
+// and Vienna downloads (TeX's, say) aren't ours to list: they come from
+// their own hosts.
 //
 //   bun scripts/notices.ts          write it
 //   tests/notices.test.ts           checks it's current
@@ -15,15 +15,7 @@ import { join } from "node:path";
 const ROOT = join(import.meta.dir, "..");
 
 /** What the plugins import, beyond the app's own dependencies. */
-const PLUGIN_PACKAGES = [
-  "@aufbau/syntax",
-  "elkjs",
-  "glyphtex-engine",
-  "pdfjs-dist",
-  "@myriaddreamin/typst-ts-renderer",
-  "@myriaddreamin/typst-ts-web-compiler",
-  "shiki-tinymist",
-];
+const PLUGIN_PACKAGES = ["@aufbau/syntax", "elkjs"];
 
 interface Found {
   name: string;

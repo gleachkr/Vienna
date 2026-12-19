@@ -9,7 +9,7 @@
 // citations either way, or all the way.
 
 import type { FrameVienna } from "@aufbau/vienna-plugin";
-import type { BlueprintNode, Status } from "./graph";
+import type { BlueprintNode, Status } from "@aufbau/vienna-project/blueprint";
 import { type Laid, layOut } from "./layout";
 import {
   type BlueprintSettings,

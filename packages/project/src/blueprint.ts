@@ -15,8 +15,8 @@ import {
   parseStatements,
 } from "@aufbau/syntax";
 import type * as lsp from "vscode-languageserver-protocol";
-import { type AufBlock, aufBlocks } from "../lib/auf";
-import { type BlockMarks, type Mark, markOf, marksOf } from "../lib/marks";
+import { type AufBlock, aufBlocks } from "./auf";
+import { type BlockMarks, type Mark, markOf, marksOf } from "./marks";
 
 export type Status = "proved" | "open" | "failing" | "missing" | "unchecked";
 

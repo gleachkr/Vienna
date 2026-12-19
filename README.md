@@ -25,13 +25,20 @@ bun run e2e                     # every scenario, every browser found
 bun run e2e palette settings    # just those scenarios
 bun run e2e --browser firefox   # just one browser
 bun run e2e --site              # against the production build
+bun run e2e --with <module>     # another repository's scenarios
 ```
 
 Plugins: the contract, types and a reference builder are in
-`packages/plugin` (`@aufbau/vienna-plugin`). `nix build .#plugins` builds
-Vienna's own; when `bun.lock` changes, update the hash in `flake.nix`
-(Nix says the one it got). A plugin repository builds with
-`vienna.lib.buildPlugin` (see that package's README).
+`packages/plugin` (`@aufbau/vienna-plugin`); reading an Aufbau project,
+shared by plugins, in `packages/project` (`@aufbau/vienna-project`).
+`nix build .#plugins` builds Vienna's own (in `plugins/`); when `bun.lock`
+changes, update the hash in `flake.nix` (set it to `pkgs.lib.fakeHash`
+and build: Nix says the one it got; left as it was, Nix may reuse what it
+has under the old one). A
+plugin repository builds with `vienna.lib.buildPlugin` (see
+`packages/plugin/README.md`), and may run its end-to-end scenarios with
+Vienna's runner (`--with`; `tests/e2e/helpers.ts`, `Suite`). The Typst
+and LaTeX plugins live in their own: vienna-typst, vienna-latex.
 
 Licence: Apache 2.0 (`LICENSE`, `NOTICE`). The packages the site and its
 plugins bundle keep their own licences, listed in `THIRD-PARTY-NOTICES.md`

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { blueprint, nodeAt, type Report } from "../plugins/blueprint/graph";
+import { aufBlocks } from "@aufbau/vienna-project/auf";
+import {
+  blueprint,
+  nodeAt,
+  type Report,
+} from "@aufbau/vienna-project/blueprint";
 import { bundleAt, ROW } from "../plugins/blueprint/layout";
 import {
   bundled,
@@ -13,7 +18,6 @@ import {
   startScope,
   tally,
 } from "../plugins/blueprint/scope";
-import { aufBlocks } from "../plugins/lib/auf";
 
 const root = "file:///p/";
 const base = `--| The rules.

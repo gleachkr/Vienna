@@ -11,20 +11,22 @@
 //   bun run e2e --browser firefox        just one browser
 //   bun run e2e --site                   against the production build, served
 //                                        under /Vienna/ as GitHub Pages does
+//   bun run e2e --with <module>          another repository's scenarios (a
+//                                        plugin's): helpers.ts, Suite
 //
 // Browsers are found on the PATH, or named by CHROME and FIREFOX. Naming a
 // browser with --browser makes a missing one an error rather than a skip.
 
 import { cp, mkdir, rm } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseMirrors, resetMirrorCommits } from "../../scripts/mirror";
 import { startServer } from "../../scripts/server";
 import { Chromium, chromiumBinary } from "./chromium";
 import { Firefox, firefoxBinary } from "./firefox";
+import type { Suite } from "./helpers";
 import type { Browser } from "./page";
 import { makeTemp, sweepProfiles } from "./profiles";
 import { type Context, scenarios } from "./scenarios";
-import { latexPlugin, repositoryFont, typstPlugin } from "./typst-plugin";
 
 const BROWSERS = {
   chromium: {
@@ -44,10 +46,15 @@ const args = process.argv.slice(2);
 const wanted: BrowserName[] = [];
 const only = new Set<string>();
 let site = false;
+let suitePath: string | null = null;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] as string;
   if (arg === "--site") site = true;
-  else if (arg === "--browser" || arg.startsWith("--browser=")) {
+  else if (arg === "--with" || arg.startsWith("--with=")) {
+    suitePath = resolve(
+      arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : (args[++i] ?? ""),
+    );
+  } else if (arg === "--browser" || arg.startsWith("--browser=")) {
     const value = arg.includes("=")
       ? arg.slice(arg.indexOf("=") + 1)
       : (args[++i] ?? "");
@@ -63,7 +70,24 @@ for (let i = 0; i < args.length; i++) {
   } else only.add(arg);
 }
 
-const chosen = scenarios.filter((s) => !only.size || only.has(s.name));
+// Vienna's scripts (the server, the build) read paths from its root.
+process.chdir(resolve(import.meta.dir, "../.."));
+
+const suite: Suite | null = suitePath
+  ? (await import(suitePath)).default
+  : null;
+const chosen = (suite?.scenarios ?? scenarios).filter(
+  (s) => !only.size || only.has(s.name),
+);
+if (only.size && !chosen.length) {
+  console.error(`No scenario named ${[...only].join(", ")}.`);
+  process.exit(2);
+}
+/** Where screenshots go: out/ beside the scenarios. */
+const outDir = resolve(
+  suitePath ? dirname(suitePath) : import.meta.dir,
+  "out",
+);
 const names = wanted.length
   ? wanted
   : (Object.keys(BROWSERS) as BrowserName[]);
@@ -179,30 +203,8 @@ const typesRepo = resolve(temp, "types");
 await cp(resolve(import.meta.dir, "../fixtures/types"), typesRepo, {
   recursive: true,
 });
-// And one with a paper in Typst, naming the Typst plugin, built into the
-// repository with its pinned resources beside it (plugin.json saying so):
-// fetched once into tests/e2e/.cache and checked, so runs stay offline.
-const typstRepo = resolve(temp, "typst");
-await cp(resolve(import.meta.dir, "../fixtures/typst"), typstRepo, {
-  recursive: true,
-});
-await typstPlugin(resolve(typstRepo, "plugin"));
-await repositoryFont(resolve(typstRepo, "fonts"));
-// And a file too large for Vienna to hand a plugin (over 25 MB): written
-// here, not kept in the fixture.
-await Bun.write(
-  resolve(typstRepo, "paper/huge.png"),
-  new Uint8Array(26 * 2 ** 20),
-);
-// And one with a paper in LaTeX, naming the LaTeX plugin, built the same way.
-const latexRepo = resolve(temp, "latex");
-await cp(resolve(import.meta.dir, "../fixtures/latex"), latexRepo, {
-  recursive: true,
-});
-await latexPlugin(resolve(latexRepo, "plugin"));
-// And the same, with the Typst plugin's Tinymist setting on.
-const tinymistRepo = resolve(temp, "tinymist");
-await cp(typstRepo, tinymistRepo, { recursive: true });
+// Another repository's fixtures.
+const suiteRepos = suite ? await suite.repositories(temp) : {};
 const resetCommits = async () => {
   resetMirrorCommits();
   await gitRepository(commitRepo);
@@ -234,9 +236,9 @@ const server = await startServer({
       `fixture/blueprint=${blueprintRepo}`,
       `fixture/wasm=${wasmRepo}`,
       `fixture/types=${typesRepo}`,
-      `fixture/typst=${typstRepo}`,
-      `fixture/tinymist=${tinymistRepo}`,
-      `fixture/latex=${latexRepo}`,
+      ...Object.entries(suiteRepos).map(
+        ([name, dir]) => `fixture/${name}=${dir}`,
+      ),
       `gitlab.com/fixture/commit=${fixture("multi")}`,
       `codeberg.org/fixture/commit=${fixture("multi")}`,
       `git.example.org/fixture/commit.git=${commitRepo}`,
@@ -276,21 +278,11 @@ await Bun.write(
   `[plugins.notes]\nurl = "${forge("fixture/types/main/plugin/")}"\n`,
 );
 await Bun.write(
-  resolve(typstRepo, "vienna.toml"),
-  `[plugins.typst]\nurl = "${forge("fixture/typst/main/plugin/")}"\n`,
-);
-await Bun.write(
-  resolve(latexRepo, "vienna.toml"),
-  `[plugins.latex]\nurl = "${forge("fixture/latex/main/plugin/")}"\n`,
-);
-await Bun.write(
-  resolve(tinymistRepo, "vienna.toml"),
-  `[plugins.typst]\nurl = "${forge("fixture/tinymist/main/plugin/")}"\nsettings = { tinymist = true }\n`,
-);
-await Bun.write(
   resolve(blueprintRepo, "vienna.toml"),
   `[plugins.blueprint]\nurl = "${new URL("plugins/blueprint/", base).href}"\n`,
 );
+
+await suite?.ready?.(forge);
 
 let failures = 0;
 let runs = 0;
@@ -306,7 +298,7 @@ for (const name of names) {
     } else console.log(`${name}: not found, skipped`);
     continue;
   }
-  const out = resolve(import.meta.dir, "out", site ? `${name}-site` : name);
+  const out = resolve(outDir, site ? `${name}-site` : name);
   await mkdir(out, { recursive: true });
   console.log(`${name}:`);
   const browser: Browser = await spec.launch(binary);
@@ -353,6 +345,6 @@ for (const name of names) {
 server.stop(true);
 await rm(temp, { recursive: true, force: true });
 console.log(
-  `\n${runs - failures} passed, ${failures} failed. Screenshots in ${resolve(import.meta.dir, "out")}`,
+  `\n${runs - failures} passed, ${failures} failed. Screenshots in ${outDir}`,
 );
 process.exit(failures ? 1 : 0);

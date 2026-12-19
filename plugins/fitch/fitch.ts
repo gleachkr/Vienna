@@ -19,7 +19,7 @@ import {
   statementScope,
   type Term,
 } from "@aufbau/syntax";
-import type { AufBlock, AufLine } from "../lib/auf";
+import type { AufBlock, AufLine } from "@aufbau/vienna-project/auf";
 import type { RuleShape } from "./fitch-text";
 import type { Spelling } from "./forward";
 

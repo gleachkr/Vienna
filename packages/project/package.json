@@ -1,0 +1,21 @@
+{
+  "name": "@aufbau/vienna-project",
+  "version": "0.0.0",
+  "description": "Reading an Aufbau project, for Vienna's plugins: proof blocks, Aufbau's marks on them, theories joined, the theorem graph",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./auf": "./src/auf.ts",
+    "./marks": "./src/marks.ts",
+    "./theory": "./src/theory.ts",
+    "./blueprint": "./src/blueprint.ts"
+  },
+  "peerDependencies": {
+    "@aufbau/syntax": "*"
+  },
+  "dependencies": {
+    "vscode-languageserver-protocol": "^3.17.5"
+  },
+  "files": ["src", "README.md", "LICENSE"]
+}

@@ -39,14 +39,10 @@
   "devDependencies": {
     "@aufbau/syntax": "0.0.7-canary.20261219T165924Z.38.gffad252a6cdf",
     "@aufbau/vienna-plugin": "workspace:*",
+    "@aufbau/vienna-project": "workspace:*",
     "@biomejs/biome": "2.5.2",
-    "@myriaddreamin/typst-ts-renderer": "0.7.0",
-    "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
     "@types/bun": "^1.4.5",
     "elkjs": "0.9.3",
-    "glyphtex-engine": "0.1.7",
-    "pdfjs-dist": "6.5.438",
-    "shiki-tinymist": "0.1.0",
     "typescript": "^7.0.2",
     "vscode-languageserver-protocol": "3.18.7"
   }

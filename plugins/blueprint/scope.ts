@@ -17,7 +17,7 @@
 //
 // Pure: the view draws what this says, the tests check it.
 
-import type { BlueprintNode, Status } from "./graph";
+import type { BlueprintNode, Status } from "@aufbau/vienna-project/blueprint";
 
 /** The most theorems drawn at once. */
 export const LIMIT = 400;

@@ -11,14 +11,14 @@
 // drawn, whether lemmas fold) come as LSP has them come, `workspace/configuration` and
 // `workspace/didChangeConfiguration`, and go on to the view.
 
-import type * as lsp from "vscode-languageserver-protocol";
 import {
   type Blueprint,
   blueprint,
   nodeAt,
   type Report,
   reportOf,
-} from "./graph";
+} from "@aufbau/vienna-project/blueprint";
+import type * as lsp from "vscode-languageserver-protocol";
 import {
   type BlueprintSettings,
   DEFAULT_SETTINGS,

@@ -17,9 +17,10 @@
 // steps they fall on (marks.ts).
 
 import { parseSpec, SurfaceLanguage } from "@aufbau/syntax";
+import { type AufBlock, aufBlocks } from "@aufbau/vienna-project/auf";
+import { type BlockMarks, marksOf } from "@aufbau/vienna-project/marks";
+import { joinedTheory, theoryUri } from "@aufbau/vienna-project/theory";
 import type * as lsp from "vscode-languageserver-protocol";
-import { type AufBlock, aufBlocks } from "../lib/auf";
-import { type BlockMarks, marksOf } from "../lib/marks";
 import {
   type FitchRoles,
   fitchProof,
@@ -34,7 +35,6 @@ import type { RuleShape } from "./fitch-text";
 import { readFitchText } from "./fitch-text";
 import { fitchToAuf } from "./forward";
 import { fitchSource } from "./reverse";
-import { joinedTheory, theoryUri } from "./theory";
 import type { FitchView, PanelMessage, StepMark } from "./view";
 
 const port = self as unknown as {

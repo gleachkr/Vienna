@@ -1,6 +1,6 @@
 // What the Fitch worker and its panel say to each other.
 
-import type { Mark } from "../lib/marks";
+import type { Mark } from "@aufbau/vienna-project/marks";
 import type { RuleShape } from "./fitch-text";
 
 /** What Aufbau says about one step of the proof. */

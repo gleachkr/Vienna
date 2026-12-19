@@ -108,7 +108,26 @@ With Nix, Vienna's flake exports the same build:
 }
 ```
 
-`nix build` then gives the folder to serve.
+`nix build` then gives the folder to serve. The build puts this package,
+and `@aufbau/vienna-project` (reading an Aufbau project: proof blocks,
+Aufbau's marks, theories, the theorem graph), in the plugin's
+`node_modules`, from Vienna's source: they aren't on npm, so the plugin's
+`package.json` doesn't name them. Outside Nix, copy them there from the
+same commit of Vienna (vienna-typst's `scripts/vienna.ts` does).
+
+## Testing in Vienna
+
+Vienna's end-to-end runner takes another repository's scenarios:
+
+```sh
+bun <vienna>/tests/e2e/run.ts --with tests/e2e/suite.ts [--site] …
+```
+
+The module's default export is a `Suite` (Vienna's
+`tests/e2e/helpers.ts`, with the steps its own scenarios share): its
+scenarios, and its fixture repositories, served as `fixture/<name>`.
+`tests/e2e/plugin-fixture.ts` builds a plugin into one, its pinned
+resources beside it.
 
 ## Licence
 

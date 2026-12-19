@@ -55,6 +55,8 @@
       # plugin.json, a classic script for each it names, its own pinned
       # resources). By @aufbau/vienna-plugin's reference builder, run from
       # this flake's source, so the plugin needn't depend on it to build.
+      # It may import @aufbau/vienna-plugin and @aufbau/vienna-project:
+      # they're put in its node_modules, from this flake's source.
       #
       #   vienna.lib.buildPlugin {
       #     inherit pkgs;
@@ -99,6 +101,13 @@
               cp -R ${modules}/node_modules node_modules
               chmod -R u+w node_modules
             ''}
+            # Vienna's own packages, as this flake has them: they aren't
+            # on npm, so a plugin's package.json doesn't name them.
+            mkdir -p node_modules/@aufbau
+            rm -rf node_modules/@aufbau/vienna-plugin node_modules/@aufbau/vienna-project
+            cp -R ${self}/packages/plugin node_modules/@aufbau/vienna-plugin
+            cp -R ${self}/packages/project node_modules/@aufbau/vienna-project
+            chmod -R u+w node_modules
             bun ${self}/packages/plugin/src/cli.ts build ${dir} $out \
               ${pkgs.lib.optionalString (!minify) "--no-minify"}
             runHook postBuild
@@ -119,9 +128,10 @@
             inherit pkgs version;
             pname = "vienna";
             src = self;
-            # Update when bun.lock changes: build, and take the hash Nix
-            # says it got.
-            hash = "sha256-eUbKp7B2wsGs4kP+kv5CXgfaWa7n6p3OhQvcyvgJrRc=";
+            # Update when bun.lock changes: set it to pkgs.lib.fakeHash,
+            # build, and take the hash Nix says it got (left as it was,
+            # Nix may reuse what it has under the old one).
+            hash = "sha256-LP0mupv06kugDIPlZUkygyo6Q5OnHFeg0hoitlBx4qs=";
           };
         in
         {

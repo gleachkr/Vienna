@@ -1,6 +1,6 @@
 // What the Blueprint worker and its view say to each other.
 
-import type { BlueprintNode } from "./graph";
+import type { BlueprintNode } from "@aufbau/vienna-project/blueprint";
 
 /** From the worker. */
 export type ToView =
