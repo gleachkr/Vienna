@@ -26,3 +26,13 @@ bun run e2e palette settings    # just those scenarios
 bun run e2e --browser firefox   # just one browser
 bun run e2e --site              # against the production build
 ```
+
+Plugins: the contract, types and a reference builder are in
+`packages/plugin` (`@aufbau/vienna-plugin`). `nix build .#plugins` builds
+Vienna's own; when `bun.lock` changes, update the hash in `flake.nix`
+(Nix says the one it got). A plugin repository builds with
+`vienna.lib.buildPlugin` (see that package's README).
+
+Licence: Apache 2.0 (`LICENSE`, `NOTICE`). The packages the site and its
+plugins bundle keep their own licences, listed in `THIRD-PARTY-NOTICES.md`
+(`bun scripts/notices.ts` writes it; a test checks it's current).

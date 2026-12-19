@@ -1,6 +1,9 @@
 // The editor's configuration for one file. Every file's EditorState is
 // created with these extensions; the LSP plugin in them ties the state to its
-// file's URI.
+// file's URI. Every file has the editor's one server (Aufbau's and the
+// plugins', lsp/proxy.ts) and CodeMirror's features that ask it: hover,
+// signature help, completion, go to definition, references, rename,
+// formatting. A theory or proof file also has Aufbau's own editing aids.
 
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import {
@@ -12,12 +15,14 @@ import {
 import { bracketMatching } from "@codemirror/language";
 import { lintKeymap } from "@codemirror/lint";
 import {
+  formatKeymap,
   hoverTooltips,
   jumpToDefinition,
   jumpToDefinitionKeymap,
   jumpToImplementation,
   type LSPClient,
   renameKeymap,
+  signatureHelp,
 } from "@codemirror/lsp-client";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { EditorState, type Extension, Prec } from "@codemirror/state";
@@ -32,6 +37,7 @@ import {
 import type { Notation } from "../notation";
 import { changeMarkers } from "./changes";
 import { codeActions } from "./code-actions";
+import { type CompletionSources, serverCompletions } from "./completion";
 import { aufbauLanguage } from "./language";
 import {
   notationCompletion,
@@ -39,6 +45,7 @@ import {
   steadyCompletionColumns,
 } from "./notation";
 import { occurrences } from "./occurrences";
+import { semanticTokens, type TokenSource } from "./semantic-tokens";
 import { unknownKeymap } from "./unknowns";
 
 /**
@@ -150,6 +157,13 @@ const theme = EditorView.theme({
     textDecoration: "underline dotted var(--muted)",
     textUnderlineOffset: "3px",
   },
+  // What a diagnostic tags unnecessary (a plugin's uncited line, say) is
+  // faded rather than underlined, as most editors draw it.
+  ".cm-lintRange.cm-unnecessary": {
+    textDecoration: "none",
+    opacity: "0.5",
+  },
+  ".cm-lintRange.cm-deprecated": { textDecoration: "line-through" },
   ".cm-lintRange-active": { backgroundColor: "var(--active-line)" },
   ".cm-tooltip": {
     backgroundColor: "var(--paper)",
@@ -168,7 +182,18 @@ const theme = EditorView.theme({
   // The server's Markdown wraps its source lines; render its paragraphs as
   // paragraphs (CodeMirror's info panel keeps line breaks, pre-line).
   ".cm-lsp-documentation": { whiteSpace: "normal" },
-  ".cm-tooltip-hover": { padding: "6px 10px" },
+  // A plugin's documentation may run long (a Typst function's, with its
+  // examples): it scrolls, its headings no larger than its text.
+  ".cm-tooltip-hover": {
+    padding: "6px 10px",
+    maxHeight: "min(360px, 50vh)",
+    overflowY: "auto",
+  },
+  ".cm-lsp-documentation :is(h1, h2, h3, h4, h5, h6)": {
+    fontSize: "1em",
+    margin: "8px 0 2px",
+  },
+  ".cm-lsp-documentation a": { color: "inherit" },
   ".cm-tooltip-lint": { padding: "0" },
   ".cm-diagnostic": {
     padding: "6px 10px",
@@ -480,9 +505,79 @@ export interface FileExtensionsOptions {
   };
   onDocChanged: (view: EditorView) => void;
   onCaretMoved: (view: EditorView) => void;
+  /**
+   * False for a file of a type a plugin declares (plugin.json `languages`):
+   * plain text, without Aufbau's language and editing aids.
+   */
+  proof?: boolean;
+  /** The file's semantic tokens, from the server. */
+  tokens?: TokenSource;
+  /** Whose each completion was, for the note column (lsp/proxy.ts). */
+  completionSources?: CompletionSources;
+}
+
+/** CodeMirror's labels, in sentence case as elsewhere in Vienna. */
+const phrases = EditorState.phrases.of({
+  rename: "Rename",
+  close: "Close",
+  next: "Next",
+  previous: "Previous",
+  all: "All",
+  "match case": "Match case",
+  regexp: "Regexp",
+  "by word": "Whole word",
+  replace: "Replace",
+  "replace all": "Replace all",
+  go: "Go",
+});
+
+/** Undo and redo, ahead of the ordinary keys: an edit made across files. */
+function linkedHistoryKeys(options: FileExtensionsOptions): Extension {
+  return Prec.high(
+    keymap.of([
+      {
+        key: "Mod-z",
+        run: (v) => options.commands.linkedHistory(v, "undo"),
+      },
+      {
+        key: "Mod-y",
+        run: (v) => options.commands.linkedHistory(v, "redo"),
+      },
+      {
+        key: "Mod-Shift-z",
+        run: (v) => options.commands.linkedHistory(v, "redo"),
+      },
+    ]),
+  );
+}
+
+/**
+ * Aufbau's own editing aids, for a theory or proof file: its language,
+ * notation input, the suggestions menu, occurrences, unknowns, several
+ * cursors, closing goals, going to a proof.
+ */
+function aufbauAids(options: FileExtensionsOptions): Extension {
+  return [
+    aufbauLanguage(),
+    codeActions(),
+    occurrences(),
+    // Several cursors at once: Alt-click adds one (Ctrl-click goes to a
+    // definition), and Ctrl-D on a named unknown selects it throughout its
+    // proof (see unknowns.ts).
+    EditorState.allowMultipleSelections.of(true),
+    EditorView.clickAddsSelectionRange.of((event) => event.altKey),
+    unknownKeymap,
+    keymap.of([
+      // Aufbau's "implementation" of a theorem is its proof block.
+      { key: "Mod-F12", run: jumpToImplementation, preventDefault: true },
+      { key: "Alt-Shift-Enter", run: options.commands.closeInReach },
+    ]),
+  ];
 }
 
 export function fileExtensions(options: FileExtensionsOptions): Extension {
+  const proof = options.proof !== false;
+  const server = serverCompletions(options.completionSources ?? (() => null));
   return [
     lineNumbers(),
     changeMarkers(options.base),
@@ -495,75 +590,41 @@ export function fileExtensions(options: FileExtensionsOptions): Extension {
     autocompletion({
       icons: false,
       addToOptions: [noteColumn],
-      override: [notationCompletion(options.notations)],
+      // In a proof, `\name` and operators too (notation.ts).
+      override: [
+        proof ? notationCompletion(options.notations, server) : server,
+      ],
     }),
     steadyCompletionColumns,
-    aufbauLanguage(),
+    proof ? aufbauAids(options) : [],
     EditorState.tabSize.of(2),
-    // CodeMirror's labels, in sentence case as elsewhere in Vienna.
-    EditorState.phrases.of({
-      rename: "Rename",
-      close: "Close",
-      next: "Next",
-      previous: "Previous",
-      all: "All",
-      "match case": "Match case",
-      regexp: "Regexp",
-      "by word": "Whole word",
-      replace: "Replace",
-      "replace all": "Replace all",
-      go: "Go",
-    }),
+    phrases,
     EditorView.contentAttributes.of({
       spellcheck: "false",
       "aria-label": "Editor",
     }),
     options.client.plugin(options.uri, options.languageId),
     hoverTooltips({ hoverTime: 350 }),
-    codeActions(),
-    occurrences(),
-    // Several cursors at once: Alt-click adds one (Ctrl-click goes to a
-    // definition), and Ctrl-D on a named unknown selects it throughout its
-    // proof (see unknowns.ts).
-    EditorState.allowMultipleSelections.of(true),
-    EditorView.clickAddsSelectionRange.of((event) => event.altKey),
-    unknownKeymap,
+    signatureHelp(),
     clickToDefinition,
     centerJumps,
     // Ahead of the ordinary history keys: an edit made across several files
     // (a rename) undoes in all of them.
-    Prec.high(
-      keymap.of([
-        {
-          key: "Mod-z",
-          run: (v) => options.commands.linkedHistory(v, "undo"),
-        },
-        {
-          key: "Mod-y",
-          run: (v) => options.commands.linkedHistory(v, "redo"),
-        },
-        {
-          key: "Mod-Shift-z",
-          run: (v) => options.commands.linkedHistory(v, "redo"),
-        },
-      ]),
-    ),
+    linkedHistoryKeys(options),
     keymap.of([
       ...jumpToDefinitionKeymap,
-      // Aufbau's "implementation" of a theorem is its proof block.
-      { key: "Mod-F12", run: jumpToImplementation, preventDefault: true },
       {
         key: "Shift-F12",
         run: (view) => options.commands.references(view),
         preventDefault: true,
       },
-      { key: "Alt-Shift-Enter", run: options.commands.closeInReach },
       {
         key: "Mod-Shift-o",
         run: () => options.commands.outline(),
         preventDefault: true,
       },
       ...renameKeymap,
+      ...formatKeymap,
       ...completionKeymap,
       ...lintKeymap,
       ...searchKeymap,
@@ -575,6 +636,7 @@ export function fileExtensions(options: FileExtensionsOptions): Extension {
       if (update.docChanged) options.onDocChanged(update.view);
       if (update.selectionSet) options.onCaretMoved(update.view);
     }),
+    options.tokens ? semanticTokens(options.tokens) : [],
     theme,
   ];
 }

@@ -235,8 +235,11 @@ async function start(): Promise<void> {
     outline: $("#outline"),
     outlineToggle: $("#outline-toggle") as HTMLButtonElement,
     outlineList: $("#outline-list"),
+    panel: $("#plugin-panel"),
+    view: $("#plugin-view"),
     openSettings: () => settingsDialog.open(),
   });
+  settingsDialog.setPlugins(() => app.pluginSettings());
   flush = () => app.flushSaves();
   try {
     let fresh = false;

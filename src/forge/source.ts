@@ -73,6 +73,8 @@ export interface Source {
   peek?: (path: string) => Promise<string | null>;
   load(options: { fresh?: boolean }): Promise<LoadedSnapshot>;
   read(snapshot: RepoSnapshot, file: TreeFile): Promise<string>;
+  /** A file's bytes as they are (an image a plugin reads, say). */
+  readBytes(snapshot: RepoSnapshot, file: TreeFile): Promise<Uint8Array>;
   /**
    * Committing, where the source can take commits: not folders, and not a
    * forge this site can't sign in to.
@@ -259,6 +261,9 @@ export async function remoteSource(parsed: RepoSpec): Promise<Source> {
     },
     async read(snapshot, file) {
       return reader.read(snapshot, file.path, await context());
+    },
+    async readBytes(snapshot, file) {
+      return reader.readBytes(snapshot, file.path, await context());
     },
     // A forge takes commits only from someone signed in; a git server asks
     // for a user name and password itself.

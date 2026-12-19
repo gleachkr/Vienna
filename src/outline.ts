@@ -70,7 +70,8 @@ export class OutlineSource {
   private loading = new Map<string, Text>();
 
   constructor(
-    private client: () => LSPClient | null,
+    /** Who gives the outline of a file, if anyone. */
+    private client: (uri: string) => LSPClient | null,
     private loaded: (uri: string) => void,
   ) {}
 
@@ -86,7 +87,7 @@ export class OutlineSource {
   }
 
   private async load(uri: string, doc: Text): Promise<void> {
-    const client = this.client();
+    const client = this.client(uri);
     if (!client?.connected) return;
     this.loading.set(uri, doc);
     client.sync();

@@ -25,6 +25,7 @@ const source = (extra: Partial<Source> = {}): Source => ({
     throw new Error("unused");
   },
   read: async () => "",
+  readBytes: async () => new Uint8Array(),
   ...extra,
 });
 

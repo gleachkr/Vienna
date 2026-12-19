@@ -1,0 +1,10 @@
+{
+  "name": "Citations",
+  "version": "0.3.0",
+  "api": 1,
+  "main": "worker.js",
+  "files": ["*.auf"],
+  "network": [],
+  "permissions": ["edit"],
+  "panels": [{ "id": "citations", "title": "Citations", "main": "panel.js" }]
+}

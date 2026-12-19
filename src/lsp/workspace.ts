@@ -26,10 +26,12 @@ import {
   type TransactionSpec,
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import { isProofFile } from "../forge/spec";
 import type { ServerFile } from "./transport";
 
 export function languageIdFor(path: string): string {
-  return path.endsWith(".mm0") ? "mm0" : "aufbau";
+  if (path.endsWith(".mm0")) return "mm0";
+  return isProofFile(path) ? "aufbau" : "plaintext";
 }
 
 /** A file URI's path, as the server reads it: decoded. */
@@ -55,6 +57,11 @@ export class ProjectFile implements WorkspaceFile {
   opened = false;
   /** The version last sent as a probe (see ViennaWorkspace.probe). */
   probeVersion = -1;
+  /**
+   * A theory or proof file, Aufbau's; else a file of a type a plugin
+   * declares (plugin.json `languages`), which Aufbau's server never sees.
+   */
+  readonly proof: boolean;
 
   constructor(
     readonly uri: string,
@@ -64,6 +71,7 @@ export class ProjectFile implements WorkspaceFile {
     public state: EditorState,
   ) {
     this.doc = state.doc;
+    this.proof = isProofFile(path);
   }
 
   getView(): EditorView | null {
@@ -162,6 +170,10 @@ export class ViennaWorkspace extends Workspace {
 
   add(file: ProjectFile): void {
     this.files.push(file);
+    // A file of a plugin's type is open with the client from the start:
+    // its text goes to the proxy, not to Aufbau (lsp/proxy.ts), and the
+    // client keeps it in step for the plugins' answers.
+    if (!file.proof) this.open(file);
   }
 
   /** Take a file out of the project (a new one, discarded). */
@@ -187,7 +199,7 @@ export class ViennaWorkspace extends Workspace {
   giveFiles(): void {
     const files: ServerFile[] = [];
     for (const file of this.files) {
-      if (file.opened) continue;
+      if (file.opened || !file.proof) continue;
       const doc = file.currentDoc();
       if (file.given && file.doc === doc) continue;
       if (file.given) this.recheck = true;
@@ -214,8 +226,9 @@ export class ViennaWorkspace extends Workspace {
     if (this.isConnected) this.client.didOpen(file);
   }
 
+  /** How many of Aufbau's files it has open. */
   openCount(): number {
-    return this.files.filter((file) => file.opened).length;
+    return this.files.filter((file) => file.opened && file.proof).length;
   }
 
   byPath(path: string): ProjectFile | undefined {
@@ -363,7 +376,7 @@ export class ViennaWorkspace extends Workspace {
     if (!tr.docChanged) return;
     // A file the server reads rather than opens: give it the new text now,
     // so positions in the server's answers stay in step with `doc`.
-    if (!file.opened) this.giveFiles();
+    if (!file.opened && file.proof) this.giveFiles();
     this.host?.changedOffscreen(file);
   }
 

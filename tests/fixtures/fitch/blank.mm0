@@ -1,0 +1,7 @@
+-- A theorem with no proof yet, for typing one in the Fitch panel.
+import "names.mm0";
+import "language.mm0";
+import "letters.mm0";
+import "rules.mm0";
+
+theorem conj: $ P snil ; Q snil ⊢ P snil ∧ Q snil $;

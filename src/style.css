@@ -815,6 +815,16 @@ button {
   color: var(--paper);
   outline: none;
 }
+/* Whose suggestion it is, when a plugin's. */
+.vienna-menu-source {
+  margin-left: 1.5em;
+  font-size: 12px;
+  color: var(--muted);
+}
+.vienna-menu button.active .vienna-menu-source {
+  color: inherit;
+  opacity: 0.75;
+}
 .vienna-menu-none {
   margin: 0;
   padding: 6px 12px;
@@ -960,10 +970,25 @@ button {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
+.settings input.field {
+  font: inherit;
+  font-size: 13px;
+  width: 8em;
+  padding: 3px 8px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+.settings input.field:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
 .settings .accounts .description {
   margin-bottom: 6px;
 }
-.settings .account {
+.settings .account,
+.settings .kept {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -975,7 +1000,8 @@ button {
 .settings .account-name {
   min-width: 5.5em;
 }
-.settings .account-state {
+.settings .account-state,
+.settings .kept-state {
   flex: 1;
   color: var(--muted);
   font-size: 13px;
@@ -989,7 +1015,8 @@ button {
 .settings .account-actions {
   gap: 12px;
 }
-.settings .account-actions button {
+.settings .account-actions button,
+.settings .kept button {
   font: inherit;
   font-size: 13px;
   color: var(--muted);
@@ -998,10 +1025,40 @@ button {
   padding: 0;
   cursor: pointer;
 }
-.settings .account-actions button:hover {
+.settings .account-actions button:hover,
+.settings .kept button:enabled:hover {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* ----------------------------------------------------------- plugins */
+
+.plugins .plugin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plugins .plugin-list li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule);
+}
+.plugins .plugin-list li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+.plugins .plugin-name {
+  font-size: 14px;
+}
+.plugins .plugin-from {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.plugins .plugin-detail {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 /* ------------------------------------------------------------ commit */
@@ -1119,6 +1176,189 @@ button {
   display: none;
 }
 
+/* ------------------------------------------------------ plugin panel */
+
+/* A plugin's panel, on the right while one is open; below the editor on
+   narrow screens. Its header, outside the plugin's frame, is Vienna's. */
+.panel-open .main {
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) minmax(
+      240px,
+      34%
+    );
+}
+.files-hidden.panel-open .main {
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 34%);
+}
+.plugin-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+  border-left: 1px solid var(--rule);
+}
+.plugin-panel header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+  font-size: 13px;
+}
+.plugin-panel .panel-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plugin-panel header button {
+  border: 0;
+  background: none;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.plugin-panel header button:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.plugin-panel-body {
+  min-height: 0;
+}
+.plugin-panel-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+/* A plugin's view takes the editor's place, under the bar; or, side by
+   side, the right half, the editor keeping the left. */
+.view-shown .main {
+  display: none;
+}
+.plugin-view {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.plugin-view header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px max(14px, env(safe-area-inset-right)) 6px
+    max(14px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+  font-size: 13px;
+}
+.plugin-view .view-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+.plugin-view header .view-control {
+  align-self: center;
+  line-height: 1;
+  padding: 3px 5px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.plugin-view header .view-control:hover {
+  color: var(--ink);
+  background: var(--select);
+}
+/* A window halved, as the file list's toggle draws a window with its pane:
+   the view's half fills when it's side by side. */
+.split-icon {
+  display: inline-block;
+  vertical-align: -1px;
+  position: relative;
+  width: 15px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  box-sizing: border-box;
+}
+.split-icon::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 50%;
+  border-left: 1.5px solid currentColor;
+}
+.view-control[aria-pressed="true"] .split-icon::before {
+  background: currentColor;
+}
+/* A cross, in the same strokes. */
+.close-icon {
+  display: inline-block;
+  vertical-align: -1px;
+  position: relative;
+  width: 12px;
+  height: 12px;
+}
+.close-icon::before,
+.close-icon::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -1px;
+  height: 14px;
+  border-left: 1.5px solid currentColor;
+  transform: translateX(-50%) rotate(45deg);
+}
+.close-icon::after {
+  transform: translateX(-50%) rotate(-45deg);
+}
+.plugin-view-body {
+  min-height: 0;
+}
+@media (min-width: 900px) {
+  .view-split.view-shown {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .view-split.view-shown > .bar,
+  .view-split.view-shown > .status {
+    grid-column: 1 / -1;
+  }
+  .view-split.view-shown .main {
+    display: grid;
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .view-split.view-shown .plugin-view {
+    grid-row: 2;
+    grid-column: 2;
+    border-left: 1px solid var(--rule);
+  }
+}
+@media (max-width: 899.98px) {
+  .plugin-view [data-action="split-view"] {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .panel-open .main,
+  .files-hidden.panel-open .main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel-open .main {
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 40vh);
+  }
+  .files-hidden.panel-open .main {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 40vh);
+  }
+  .plugin-panel {
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+}
+
 /* ------------------------------------------------------------ touch */
 
 /* Fingers need more room than a pointer. */
@@ -1132,4 +1372,46 @@ button {
   .status button {
     padding-block: 6px;
   }
+}
+
+/* Semantic tokens from a plugin (src/lsp/semantic-tokens.ts): the plugin
+   names each token, Vienna decides its look, quietly, as Aufbau's own:
+   syntax in grey, what's written in ink. Names not here stay plain. */
+.cm-sem-comment {
+  color: var(--comment);
+  font-style: italic;
+}
+.cm-sem-keyword,
+.cm-sem-string,
+.cm-sem-number,
+.cm-sem-bool,
+.cm-sem-raw,
+.cm-sem-label,
+.cm-sem-ref,
+.cm-sem-decorator,
+.cm-sem-escape,
+.cm-sem-marker,
+.cm-sem-delim,
+.cm-sem-punctuation,
+.cm-sem-operator,
+.cm-sem-regexp,
+.cm-sem-macro {
+  color: var(--structure);
+}
+.cm-sem-heading,
+.cm-sem-strong {
+  font-weight: 600;
+}
+.cm-sem-function,
+.cm-sem-method,
+.cm-sem-term {
+  font-weight: 500;
+}
+.cm-sem-emph {
+  font-style: italic;
+}
+.cm-sem-link {
+  text-decoration: underline;
+  text-decoration-color: var(--structure);
+  text-underline-offset: 2px;
 }

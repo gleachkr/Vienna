@@ -1,0 +1,36 @@
+// A proof block, read as a Fitch proof (fitch.ts), written as Carnap's
+// Fitch text: each line indented four spaces a subproof, its formula as the
+// theory displays it, then `:rule refs`, ranges as `a-b`. The text the
+// panel's editor shows, and edits.
+//
+// Only a block a Fitch proof can say goes both ways: one whose lines all
+// read, and cite only earlier lines (no `#1`, no inline application). Any
+// other is shown, but not for editing here, since writing it back from the
+// Fitch text would lose what the text can't say.
+
+import type { FitchLine } from "./fitch";
+
+export interface FitchSource {
+  text: string;
+  /** Why it can't be edited as a Fitch proof; absent if it can. */
+  readOnly?: string;
+}
+
+const STEP = /^\d+(–\d+)?$/;
+
+export function fitchSource(lines: readonly FitchLine[]): FitchSource {
+  let readOnly: string | undefined;
+  const text = lines
+    .map((line) => {
+      if (line.problem && !readOnly)
+        readOnly = `Line ${line.number} doesn't read: ${line.problem}`;
+      const odd = line.refs.find((ref) => !STEP.test(ref));
+      if (odd && !readOnly)
+        readOnly = `Line ${line.number} cites ${odd}, which a Fitch proof can't.`;
+      const refs = line.refs.map((ref) => ref.replace("–", "-")).join(", ");
+      const justification = [line.rule, refs].filter(Boolean).join(" ");
+      return `${"    ".repeat(line.depth)}${line.formula} :${justification}`;
+    })
+    .join("\n");
+  return readOnly ? { text, readOnly } : { text };
+}

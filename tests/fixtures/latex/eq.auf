@@ -1,0 +1,10 @@
+chain
+-----
+l1: $ 0 = 0 $ by refl
+l2: $ s 0 = s 0 $ by refl
+l3: $ 0 = s 0 $ by trans [#1, l2]
+l4: $ 0 = s (s 0) $ by trans [l3, #2]
+
+many
+----
+l1: $ 0 = 0 $ by refl

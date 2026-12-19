@@ -1,6 +1,8 @@
 // Diagnostics for every file, on screen or not. The server publishes them
 // per file; the file list and status line count them, and the editor draws
-// the ones for the file it shows.
+// the ones for the file it shows. Plugins publish theirs beside the
+// server's (src/plugins/host.ts), each against the text it was sent, and
+// they count and draw the same way, marked with the plugin's name.
 
 import { type Diagnostic, setDiagnostics } from "@codemirror/lint";
 import { LSPPlugin } from "@codemirror/lsp-client";
@@ -58,20 +60,31 @@ export function offsetOf(doc: Text, position: lsp.Position): number {
   return Math.min(line.from + Math.max(position.character, 0), line.to);
 }
 
+/** LSP's diagnostic tags, as classes on the marked text. */
+const TAG_CLASS: Record<number, string> = {
+  1: "cm-unnecessary",
+  2: "cm-deprecated",
+};
+
 /**
  * Convert server diagnostics, which refer to the text last sent to the
- * server, into CodeMirror diagnostics for the current text.
+ * server, into CodeMirror diagnostics for the current text. `source` names
+ * a plugin's.
  */
 export function toEditorDiagnostics(
   items: readonly lsp.Diagnostic[],
   syncedDoc: Text,
   unsynced: ChangeSet | null,
+  source?: string,
 ): Diagnostic[] {
   const map = (pos: number, assoc: number) =>
     unsynced ? unsynced.mapPos(pos, assoc) : pos;
   return items.map((item) => {
     const from = map(offsetOf(syncedDoc, item.range.start), 1);
     const to = Math.max(from, map(offsetOf(syncedDoc, item.range.end), -1));
+    const tags = (item.tags ?? [])
+      .map((tag) => TAG_CLASS[tag])
+      .filter(Boolean);
     return {
       from,
       to,
@@ -79,31 +92,87 @@ export function toEditorDiagnostics(
       message:
         typeof item.message === "string" ? item.message : item.message.value,
       ...(item.code === SEARCH_STATUS ? { source: "search" } : {}),
+      ...(source ? { source } : {}),
+      ...(tags.length ? { markClass: tags.join(" ") } : {}),
     };
   });
 }
 
+/** A plugin's diagnostics for one file, and the text they refer to. */
+interface PluginReport {
+  items: lsp.Diagnostic[];
+  doc: Text | null;
+}
+
 export class DiagnosticStore {
   private byUri = new Map<string, lsp.Diagnostic[]>();
+  /** Per plugin (by name), per file. */
+  private byPlugin = new Map<string, Map<string, PluginReport>>();
   private listeners = new Set<() => void>();
 
+  /** The language server's diagnostics for a file. */
   get(uri: string): readonly lsp.Diagnostic[] {
     return this.byUri.get(uri) ?? [];
   }
 
+  /** Whether the server has reported on a file. */
+  has(uri: string): boolean {
+    return this.byUri.has(uri);
+  }
+
   set(uri: string, diagnostics: lsp.Diagnostic[]): void {
     this.byUri.set(uri, diagnostics);
+    this.changed();
+  }
+
+  /** A plugin's diagnostics for a file, against the text it was sent. */
+  setFromPlugin(
+    source: string,
+    uri: string,
+    diagnostics: lsp.Diagnostic[],
+    doc: Text | null,
+  ): void {
+    const files = this.byPlugin.get(source) ?? new Map();
+    this.byPlugin.set(source, files);
+    files.set(uri, { items: diagnostics, doc });
+    this.changed();
+  }
+
+  /** Forget a plugin's diagnostics: it stopped. */
+  clearPlugin(source: string): void {
+    if (this.byPlugin.delete(source)) this.changed();
+  }
+
+  /** Every plugin's diagnostics for a file. */
+  private fromPlugins(
+    uri: string,
+  ): Array<{ source: string; report: PluginReport }> {
+    const out = [];
+    for (const [source, files] of this.byPlugin) {
+      const report = files.get(uri);
+      if (report) out.push({ source, report });
+    }
+    return out;
+  }
+
+  private changed(): void {
     for (const listener of this.listeners) listener();
   }
 
   counts(uri: string): Counts {
-    return countDiagnostics(this.get(uri));
+    let counts = countDiagnostics(this.get(uri));
+    for (const { report } of this.fromPlugins(uri))
+      counts = addCounts(counts, countDiagnostics(report.items));
+    return counts;
   }
 
   total(): Counts {
     let total = NO_COUNTS;
     for (const items of this.byUri.values())
       total = addCounts(total, countDiagnostics(items));
+    for (const files of this.byPlugin.values())
+      for (const report of files.values())
+        total = addCounts(total, countDiagnostics(report.items));
     return total;
   }
 
@@ -115,11 +184,27 @@ export class DiagnosticStore {
   /** Draw a file's diagnostics in the editor showing it. */
   render(file: ProjectFile, view: EditorView): void {
     const plugin = LSPPlugin.get(view);
-    const items = toEditorDiagnostics(
-      this.get(file.uri),
-      file.doc,
-      plugin ? plugin.unsyncedChanges : null,
-    );
+    const unsynced = plugin ? plugin.unsyncedChanges : null;
+    const items = toEditorDiagnostics(this.get(file.uri), file.doc, unsynced);
+    for (const { source, report } of this.fromPlugins(file.uri)) {
+      // Plugins are sent the text when the server is, so theirs is usually
+      // the server's, and maps the same way; else it is the text on
+      // screen, or, rarely, older, and drawn as near as it goes.
+      const doc = report.doc ?? view.state.doc;
+      items.push(
+        ...toEditorDiagnostics(
+          report.items,
+          doc,
+          doc === file.doc ? unsynced : null,
+          source,
+        ),
+      );
+    }
+    const length = view.state.doc.length;
+    for (const item of items) {
+      item.from = Math.min(item.from, length);
+      item.to = Math.min(Math.max(item.to, item.from), length);
+    }
     view.dispatch(setDiagnostics(view.state, items));
   }
 
@@ -131,7 +216,12 @@ export class DiagnosticStore {
     goals = false,
   ): Array<{ uri: string; diagnostic: lsp.Diagnostic }> {
     const out = [];
-    for (const [uri, items] of this.byUri) {
+    const reports: Array<[string, readonly lsp.Diagnostic[]]> = [
+      ...this.byUri,
+    ];
+    for (const files of this.byPlugin.values())
+      for (const [uri, report] of files) reports.push([uri, report.items]);
+    for (const [uri, items] of reports) {
       for (const diagnostic of items) {
         if (diagnostic.code === SEARCH_STATUS) continue;
         // Open goals are warnings, but counted and visited apart.

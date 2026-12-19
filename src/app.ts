@@ -3,6 +3,7 @@
 // command before it earns room on screen.
 
 import {
+  formatDocument,
   jumpToDefinition,
   jumpToImplementation,
   LSPClient,
@@ -15,20 +16,28 @@ import type * as lsp from "vscode-languageserver-protocol";
 import { setChangeBase } from "./editor/changes";
 import { closeInReach } from "./editor/close-goals";
 import { showSuggestions } from "./editor/code-actions";
+import { refreshTokens } from "./editor/semantic-tokens";
 import { fileExtensions } from "./editor/setup";
 import { type Conflict, Edits } from "./edits";
 import { beginSignIn, forgeName } from "./forge/auth";
 import { type Change, refusalOf } from "./forge/commit";
 import { blobSha, folderText, pickFolder } from "./forge/folder";
 import { encodePath } from "./forge/http";
-import type { RepoSnapshot } from "./forge/readers";
+import type { RepoSnapshot, TreeFile } from "./forge/readers";
 import { installUrl, type Source } from "./forge/source";
+import { isProofFile } from "./forge/spec";
 import { describe, Kernel, kernelTarget } from "./kernel/kernel";
 import { DiagnosticStore, offsetOf } from "./lsp/diagnostics";
+import { tokensLegendOf } from "./lsp/merge";
+import { LanguageProxy } from "./lsp/proxy";
+import { sanitizeHTML } from "./lsp/sanitize";
+import { decodeTokens, type Tokens } from "./lsp/semantic-tokens";
 import { startLanguageServer, type WorkerTransport } from "./lsp/transport";
 import { languageIdFor, ProjectFile, ViennaWorkspace } from "./lsp/workspace";
 import { type Notation, projectNotations } from "./notation";
 import { OutlineSource, type OutlineSymbol, symbolAtLine } from "./outline";
+import { type PanelOffer, PluginHost, type ViewOffer } from "./plugins/host";
+import type { LanguageSpec } from "./plugins/manifest";
 import { go, hashFor } from "./route";
 import {
   getBlob,
@@ -44,6 +53,8 @@ import { credentialsForm } from "./ui/credentials";
 import { groupByDir, renderFileList } from "./ui/files";
 import { rank } from "./ui/match";
 import { Palette, type PaletteEntry } from "./ui/palette";
+import { PluginDialog } from "./ui/plugin-dialog";
+import type { PluginSettings } from "./ui/settings-dialog";
 import { type Progress, renderStatus } from "./ui/status";
 import { UNICODE_SYMBOLS } from "./unicode";
 
@@ -61,29 +72,55 @@ export interface AppDom {
   outline: HTMLElement;
   outlineToggle: HTMLButtonElement;
   outlineList: HTMLElement;
+  /** Where a plugin's panel goes: a header, and a body for its frame. */
+  panel: HTMLElement;
+  /** Where a plugin's view goes, in place of the editor: the same. */
+  view: HTMLElement;
   openSettings: () => void;
 }
 
 const FILES_KEY = "vienna:files-hidden";
+/** The most text, in characters, checked all at once for a plugin. */
+const CHECK_EVERYTHING_LIMIT = 4_000_000;
 const OUTLINE_KEY = "vienna:outline-hidden";
+/** Whether a plugin's view goes beside the editor rather than in its place. */
+const SPLIT_KEY = "vienna:view-split";
+/** Where there's room for a view and the editor side by side. */
+const SPLIT_FITS = window.matchMedia("(min-width: 900px)");
 /** Set by "Reload from …" so the next load skips saved listings. */
 export const FRESH_KEY = "vienna:fresh";
 /** Below this width the file list sits above the editor, not beside it. */
 const NARROW = "(max-width: 700px)";
 
 const DOWNLOAD_CONCURRENCY = 8;
+/** The largest file Vienna hands a plugin (`vienna/readFile`). */
+const READ_LIMIT = 25 * 1024 * 1024;
 
 export class App {
   private source: Source | null = null;
   /** The person's edits, and what each file was opened at. */
   private edits: Edits | null = null;
   private snapshot: RepoSnapshot | null = null;
+  /** Extensions the repository's plugins declare (`languages`), dot and all. */
+  private declared = new Set<string>();
+  /** A file asked for on opening, of a type not yet declared. */
+  private pendingPath: string | null = null;
   private transport: WorkerTransport | null = null;
   private client: LSPClient | null = null;
   private workspace: ViennaWorkspace | null = null;
   private view: EditorView | null = null;
+  /** Said that this project is too large to check everything at once. */
+  private saidTooLarge = false;
   private current: ProjectFile | null = null;
   private diagnostics = new DiagnosticStore();
+  /** The repository's plugins, if its vienna.toml names any. */
+  private plugins: PluginHost | null = null;
+  /** The editor's one server: Aufbau's and the plugins' (proxy.ts). */
+  private proxy: LanguageProxy | null = null;
+  private pluginDialog: PluginDialog | null = null;
+  private caretTimer = 0;
+  /** A view beside the editor, if the window is wide enough (`split`). */
+  private viewSplit = false;
   private collapsed = new Set<string>();
   private symbols: ProjectSymbol[] | null = null;
   private notationCache: Notation[] | null = null;
@@ -134,6 +171,26 @@ export class App {
     dom.outlineToggle.addEventListener("click", () =>
       this.setOutlineHidden(!this.outlineHidden),
     );
+    dom.panel
+      .querySelector("[data-action=close-panel]")
+      ?.addEventListener("click", () => this.plugins?.closePanel());
+    dom.view
+      .querySelector("[data-action=leave-view]")
+      ?.addEventListener("click", () => this.setViewShown(false));
+    dom.view
+      .querySelector("[data-action=split-view]")
+      ?.addEventListener("click", () => this.setViewSplit(!this.viewSplit));
+    try {
+      this.viewSplit = localStorage.getItem(SPLIT_KEY) === "true";
+    } catch {
+      // Full width, then.
+    }
+    this.setViewSplit(this.viewSplit, false);
+    SPLIT_FITS.addEventListener("change", () => this.layoutChanged());
+    dom.view.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !event.defaultPrevented)
+        this.setViewShown(false);
+    });
     this.palette = new Palette(dom.palette, (query) =>
       this.paletteEntries(query),
     );
@@ -264,6 +321,11 @@ export class App {
       this.renderOutline();
     }
     const initial = initialPath?.(source.folder);
+    this.declared = new Set();
+    this.pendingPath =
+      initial && !workspace.byPath(initial) && !isProofFile(initial)
+        ? initial
+        : null;
     const first =
       (initial && workspace.byPath(initial)?.path) ??
       workspace.files.find((f) => f.path.endsWith(".auf"))?.path ??
@@ -275,6 +337,288 @@ export class App {
         "This is open in another tab too: edits in one can overwrite the other's.",
       );
     this.connect();
+    void this.startPlugins(source, snapshot);
+  }
+
+  /** Start the plugins the repository's vienna.toml names, if any. */
+  private async startPlugins(
+    source: Source,
+    snapshot: RepoSnapshot,
+  ): Promise<void> {
+    const manifest = snapshot.manifest;
+    if (!manifest) return;
+    let text: string;
+    try {
+      text =
+        (source.cacheable ? await getBlob(manifest.sha) : undefined) ??
+        (await source.read(snapshot, manifest));
+      if (source.cacheable) void putBlob(manifest.sha, text);
+    } catch (error) {
+      this.say(`Couldn't read vienna.toml: ${messageOf(error)}`);
+      return;
+    }
+    const host = new PluginHost(source.key, {
+      project: () => this.workspace?.files ?? [],
+      rootUri: this.rootUri,
+      onDiagnostics: (name, uri, diagnostics, doc) => {
+        this.diagnostics.setFromPlugin(name, uri, diagnostics, doc);
+        this.renderDiagnosticsFor(uri);
+      },
+      onStopped: (name) => {
+        this.diagnostics.clearPlugin(name);
+        if (this.current) this.renderDiagnosticsFor(this.current.uri);
+      },
+      ask: (plugins) => this.pluginDialogFor().ask(plugins),
+      say: (message) => this.say(message),
+      readFile: (path) => this.readFile(path),
+      listFiles: () => this.listFiles(),
+      saveFile: (name, bytes, type) => saveDownload(name, bytes, type),
+      onTokensChanged: () =>
+        this.view?.dispatch({ effects: refreshTokens.of(null) }),
+      caret: () => this.caretPosition(),
+      showDocument: (uri, range, takeFocus) =>
+        this.showDocument(uri, range, takeFocus),
+      onPanelClosed: () => this.setPanelVisible(false),
+      onViewClosed: () => this.setViewShown(false),
+      leaveView: () => this.setViewShown(false),
+      viewLayout: () => ({ split: this.split }),
+      onLanguages: (languages) => void this.addDeclaredFiles(languages),
+      checkEverything: () => this.checkEverything(),
+      applyEdits: (edits) => this.applyPluginEdits(edits),
+      onCapabilitiesChanged: () => this.capabilitiesChanged(),
+    });
+    this.plugins = host;
+    this.saidTooLarge = false;
+    // What Aufbau has said already, for plugins that ask for it.
+    for (const file of this.workspace?.files ?? [])
+      if (this.diagnostics.has(file.uri))
+        host.aufbauDiagnostics(
+          file.uri,
+          [...this.diagnostics.get(file.uri)],
+          file.doc,
+        );
+    await host.start(text);
+  }
+
+  private pluginDialogFor(): PluginDialog {
+    this.pluginDialog ??= new PluginDialog();
+    return this.pluginDialog;
+  }
+
+  /** Review the repository's plugins: run them, or stop them. */
+  private async reviewPlugins(): Promise<void> {
+    const host = this.plugins;
+    if (!host?.plugins.length) return;
+    const plugins = [...host.plugins];
+    const allowed = await this.pluginDialogFor().ask(plugins, (p) =>
+      host.isRunning(p),
+    );
+    await host.decide(plugins, allowed);
+  }
+
+  /** A plugin's edits, applied together: one step for Undo. */
+  private applyPluginEdits(edits: Map<string, lsp.TextEdit[]>): void {
+    const workspace = this.workspace;
+    if (!workspace) return;
+    const updates: Array<[string, TransactionSpec]> = [];
+    for (const [uri, list] of edits) {
+      const doc = workspace.getFile(uri)?.currentDoc();
+      if (!doc) continue;
+      updates.push([
+        uri,
+        {
+          changes: list.map((e) => ({
+            from: offsetOf(doc, e.range.start),
+            to: offsetOf(doc, e.range.end),
+            insert: e.newText,
+          })),
+          userEvent: "input.plugin",
+        },
+      ]);
+    }
+    workspace.editTogether(updates);
+    this.scheduleCheck();
+  }
+
+  /**
+   * What the plugins offer changed (one started, stopped, or registered a
+   * feature): the editor's client is told what the servers offer together
+   * now, and what depends on it is asked again.
+   */
+  private capabilitiesChanged(): void {
+    if (this.client?.serverCapabilities && this.proxy)
+      this.client.serverCapabilities = this.proxy.capabilities();
+    this.view?.dispatch({ effects: refreshTokens.of(null) });
+    this.renderOutline();
+  }
+
+  /** A file's semantic tokens, from the server (a plugin, by the proxy). */
+  private async tokensFor(uri: string): Promise<Tokens | null> {
+    const client = this.client;
+    const legend = tokensLegendOf(client?.serverCapabilities);
+    if (!client?.connected || !legend) return null;
+    // Synced first: a plugin is asked only with the text the client sent.
+    client.sync();
+    if (!this.proxy?.offers(uri, "semanticTokensProvider")) return null;
+    const doc = this.workspace?.getFile(uri)?.doc;
+    if (!doc) return null;
+    const result = await client.request<
+      lsp.SemanticTokensParams,
+      lsp.SemanticTokens | null
+    >("textDocument/semanticTokens/full", { textDocument: { uri } });
+    if (!result || !Array.isArray(result.data)) return null;
+    return { doc, spans: decodeTokens(doc, result.data, legend) };
+  }
+
+  /** The open repository's plugins' settings, for the settings dialog. */
+  pluginSettings(): PluginSettings[] {
+    const host = this.plugins;
+    if (!host) return [];
+    return host.configurable().map(({ plugin, specs, values, caches }) => ({
+      title: plugin.descriptor.title,
+      specs,
+      values,
+      set: (key, value) => host.setSetting(plugin, key, value),
+      ...(caches
+        ? {
+            cache: {
+              size: () => host.cacheSize(plugin),
+              clear: () => host.clearCache(plugin),
+            },
+          }
+        : {}),
+    }));
+  }
+
+  /** Show a plugin's panel on the right, in place of any other. */
+  private async showPanel(offer: PanelOffer): Promise<void> {
+    const host = this.plugins;
+    if (!host) return;
+    const title = this.dom.panel.querySelector(".panel-title");
+    const body = this.dom.panel.querySelector(".plugin-panel-body");
+    if (!title || !(body instanceof HTMLElement)) return;
+    title.textContent = offer.spec.title;
+    this.setPanelVisible(true);
+    await host.openPanel(offer.plugin, offer.spec, body);
+  }
+
+  private setPanelVisible(visible: boolean): void {
+    this.dom.panel.hidden = !visible;
+    this.dom.workbench.classList.toggle("panel-open", visible);
+  }
+
+  /**
+   * Show a plugin's view in place of the editor. It stays open when the
+   * editor comes back, to be shown again as it was.
+   */
+  private async showView(offer: ViewOffer): Promise<void> {
+    const host = this.plugins;
+    if (!host) return;
+    const title = this.dom.view.querySelector(".view-title");
+    const body = this.dom.view.querySelector(".plugin-view-body");
+    if (!title || !(body instanceof HTMLElement)) return;
+    title.textContent = offer.spec.title;
+    this.setViewShown(true);
+    if (!offer.open) await host.openView(offer.plugin, offer.spec, body);
+    if (!this.dom.view.hidden) body.querySelector("iframe")?.focus();
+  }
+
+  private get viewShown(): boolean {
+    return !this.dom.view.hidden;
+  }
+
+  /** A view beside the editor, as asked for and where the window allows. */
+  private get split(): boolean {
+    return this.viewSplit && SPLIT_FITS.matches;
+  }
+
+  /** A view side by side with the editor, or in its place; remembered. */
+  private setViewSplit(split: boolean, remember = true): void {
+    this.viewSplit = split;
+    this.dom.workbench.classList.toggle("view-split", split);
+    if (remember)
+      try {
+        localStorage.setItem(SPLIT_KEY, String(split));
+      } catch {
+        // For this visit only.
+      }
+    this.layoutChanged();
+  }
+
+  /** Say how the view is placed: in its header, and to its plugin. */
+  private layoutChanged(): void {
+    const split = this.split;
+    const toggle = this.dom.view.querySelector("[data-action=split-view]");
+    toggle?.setAttribute("aria-pressed", String(this.viewSplit));
+    const leave = this.dom.view.querySelector("[data-action=leave-view]");
+    const leaving = split ? "Close" : "Back to the editor";
+    leave?.setAttribute("aria-label", leaving);
+    leave?.setAttribute("title", `${leaving} (Esc)`);
+    this.plugins?.setViewLayout({ split });
+    // The editor's width changed under it.
+    this.view?.requestMeasure();
+  }
+
+  /** The view on screen, or the editor back. */
+  private setViewShown(shown: boolean): void {
+    if (shown === this.viewShown) return;
+    this.dom.view.hidden = !shown;
+    this.dom.workbench.classList.toggle("view-shown", shown);
+    if (!shown) this.view?.focus();
+  }
+
+  /** Where the caret is, in LSP's terms. */
+  private caretPosition(): { uri: string; position: lsp.Position } | null {
+    const file = this.current;
+    const view = this.view;
+    if (!file || !view) return null;
+    const head = view.state.selection.main.head;
+    const line = view.state.doc.lineAt(head);
+    return {
+      uri: file.uri,
+      position: { line: line.number - 1, character: head - line.from },
+    };
+  }
+
+  /** Tell an open panel's plugin where the caret is, once it settles. */
+  private scheduleCaret(): void {
+    if (!this.plugins) return;
+    clearTimeout(this.caretTimer);
+    this.caretTimer = window.setTimeout(() => {
+      const caret = this.caretPosition();
+      if (caret) this.plugins?.caret(caret.uri, caret.position);
+    }, 120);
+  }
+
+  /**
+   * A plugin asked to show a file (`window/showDocument`). A view beside
+   * the editor stays, and keeps the keyboard unless the plugin asks for it.
+   */
+  private showDocument(
+    uri: string,
+    range?: lsp.Range,
+    takeFocus?: boolean,
+  ): boolean {
+    const file = this.workspace?.getFile(uri);
+    if (!file) return false;
+    const beside = this.split && this.viewShown;
+    if (!beside) this.setViewShown(false);
+    const doc = file.currentDoc();
+    void this.display(
+      file.path,
+      range ? offsetOf(doc, range.start) : undefined,
+      range ? offsetOf(doc, range.end) : undefined,
+    ).then(() => {
+      if (beside && !takeFocus)
+        this.dom.view.querySelector("iframe")?.focus();
+    });
+    return true;
+  }
+
+  /** Redraw a file's diagnostics, if it's the one on screen. */
+  private renderDiagnosticsFor(uri: string): void {
+    if (this.current?.uri === uri && this.current.view && this.view)
+      this.diagnostics.render(this.current, this.view);
   }
 
   /** A project file, its editor state set up, not yet in the workspace. */
@@ -287,6 +631,10 @@ export class App {
         client: this.client as LSPClient,
         uri,
         languageId,
+        proof: isProofFile(path),
+        tokens: () => this.tokensFor(uri),
+        completionSources: (at, position) =>
+          this.proxy?.completionSources(at, position) ?? null,
         base: this.edits?.base(path)?.text ?? "",
         notations: () => this.notations(),
         commands: {
@@ -342,6 +690,9 @@ export class App {
       rootUri: this.rootUri,
       workspace: (client) => new ViennaWorkspace(client),
       timeout: 60_000,
+      // A plugin's documentation (a hover's Markdown) is rendered in
+      // Vienna's page; plugins are untrusted.
+      sanitizeHTML,
       notificationHandlers: {
         "textDocument/publishDiagnostics": (
           _client,
@@ -407,7 +758,18 @@ export class App {
     } catch {
       return;
     }
-    this.client.connect(this.transport);
+    // Aufbau's server and the plugins', as one (proxy.ts).
+    const workspace = this.workspace;
+    this.proxy = new LanguageProxy(this.transport, {
+      isAufbaus: (uri) => workspace?.getFile(uri)?.proof ?? true,
+      sentDoc: (uri) => workspace?.getFile(uri)?.doc ?? null,
+      plugins: () => this.plugins?.backends() ?? [],
+      ownerOf: (uri) => {
+        const file = workspace?.getFile(uri);
+        return file ? (this.plugins?.ownerOf(file.path) ?? null) : null;
+      },
+    });
+    this.client.connect(this.proxy);
     try {
       await this.client.initializing;
     } catch {
@@ -425,7 +787,8 @@ export class App {
    */
   private async check(): Promise<void> {
     const client = this.client;
-    const probe = this.current ?? this.workspace?.files[0];
+    // A file Aufbau reads: not one of a plugin's types.
+    const probe = this.current?.proof ? this.current : this.proofFiles()[0];
     if (client?.connected && !probe && this.checking) {
       // Nothing to check (no proof files yet): nothing is under way.
       this.checking = false;
@@ -434,6 +797,8 @@ export class App {
     if (!client?.connected || !probe) return;
     this.workspace?.giveFiles();
     client.sync();
+    // Plugins see the text the server does, so their diagnostics map alike.
+    this.plugins?.sync();
     const generation = ++this.checkGeneration;
     if (!this.checking) {
       this.checking = true;
@@ -499,6 +864,7 @@ export class App {
     this.updateUrl();
     this.repaint();
     this.renderOutline();
+    this.scheduleCaret();
     return view;
   }
 
@@ -511,13 +877,34 @@ export class App {
    */
   private openWithServer(file: ProjectFile): void {
     const workspace = this.workspace;
-    if (!workspace || file.opened) return;
+    if (!workspace || file.opened || !file.proof) return;
     if (!this.awaiting.size) this.awaitingTotal = 0;
     this.awaiting.add(file.uri);
     this.awaitingTotal++;
     workspace.open(file);
     this.queueRepaint();
     this.scheduleCheck();
+  }
+
+  /**
+   * Have every file checked, for a plugin that shows the whole project's
+   * state; unless the project is too large to check all at once, which
+   * "Check every file" will still do when asked.
+   */
+  private checkEverything(): void {
+    const files = this.proofFiles();
+    const unopened = files.filter((f) => !f.opened);
+    if (!unopened.length) return;
+    const size = files.reduce((n, f) => n + f.currentDoc().length, 0);
+    if (size > CHECK_EVERYTHING_LIMIT) {
+      if (!this.saidTooLarge)
+        this.say(
+          "This project is too large to check every file at once, so plugins see only the files checked so far.",
+        );
+      this.saidTooLarge = true;
+      return;
+    }
+    for (const file of unopened) this.openWithServer(file);
   }
 
   /** Forget what was worked out from the files' text. */
@@ -528,6 +915,7 @@ export class App {
 
   private onCaretMoved(): void {
     this.markCurrentSymbol();
+    this.scheduleCaret();
   }
 
   private onDocChanged(): void {
@@ -576,13 +964,130 @@ export class App {
     this.say(said.join("; "));
   }
 
+  // --------------------------------------------------- declared file types
+
+  /** The theories and proof files: Aufbau's, not a plugin's types. */
+  private proofFiles(): ProjectFile[] {
+    return (this.workspace?.files ?? []).filter((file) => file.proof);
+  }
+
+  /** Whether a path is of a type a plugin declares. */
+  private isDeclared(path: string): boolean {
+    const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+    return [...this.declared].some((ext) => name.endsWith(ext));
+  }
+
+  /**
+   * The repository's plugins declare these file types: add the listing's
+   * files of them, as plain text, with any edits kept to them.
+   */
+  /**
+   * The repository's files, by path, for a plugin listing them: the
+   * listing's (proof files and others), with files made since.
+   */
+  private listFiles(): string[] {
+    const paths = new Set<string>();
+    for (const f of this.snapshot?.files ?? []) paths.add(f.path);
+    for (const f of this.snapshot?.others ?? []) paths.add(f.path);
+    for (const f of this.workspace?.files ?? []) paths.add(f.path);
+    return [...paths].sort();
+  }
+
+  /** Files' bytes read for plugins this session, by blob id. */
+  private readBytes = new Map<string, Uint8Array>();
+
+  /**
+   * A repository file's bytes, for a plugin: an open file's text as it is
+   * now, else the file as the repository has it; null if there's none, or
+   * it can't be read. One too large to hand over is refused, saying so.
+   */
+  private async readFile(path: string): Promise<Uint8Array | null> {
+    const tooLarge = (size: number) =>
+      new Error(
+        `${path} is ${(size / 2 ** 20).toFixed(1)} MB: Vienna gives plugins files of up to ${READ_LIMIT / 2 ** 20} MB.`,
+      );
+    const open = this.workspace?.byPath(path);
+    if (open) {
+      const bytes = new TextEncoder().encode(open.currentDoc().toString());
+      if (bytes.length > READ_LIMIT) throw tooLarge(bytes.length);
+      return bytes;
+    }
+    const { source, snapshot } = this;
+    const file = [
+      ...(snapshot?.files ?? []),
+      ...(snapshot?.others ?? []),
+    ].find((f) => f.path === path);
+    if (!source || !snapshot || !file) return null;
+    // Where the listing gives sizes, refused before it's downloaded.
+    if (file.size !== undefined && file.size > READ_LIMIT)
+      throw tooLarge(file.size);
+    const kept = file.sha ? this.readBytes.get(file.sha) : undefined;
+    if (kept) return kept;
+    let bytes: Uint8Array;
+    try {
+      bytes = await source.readBytes(snapshot, file);
+    } catch {
+      return null;
+    }
+    if (bytes.length > READ_LIMIT) throw tooLarge(bytes.length);
+    if (file.sha && source.cacheable) this.readBytes.set(file.sha, bytes);
+    return bytes;
+  }
+
+  private async addDeclaredFiles(languages: LanguageSpec[]): Promise<void> {
+    const { source, snapshot, edits, workspace } = this;
+    if (!source || !snapshot || !edits || !workspace) return;
+    for (const language of languages)
+      for (const ext of language.extensions) this.declared.add(ext);
+    const wanted = (snapshot.others ?? []).filter(
+      (file) => this.isDeclared(file.path) && !workspace.byPath(file.path),
+    );
+    const conflicts: Conflict[] = [];
+    const texts = await mapPool(
+      wanted,
+      DOWNLOAD_CONCURRENCY,
+      async (file) => {
+        const cacheable = source.cacheable && !!file.sha;
+        let text = cacheable ? await getBlob(file.sha) : undefined;
+        if (text === undefined) {
+          text = await source.read(snapshot, file);
+          if (cacheable) void putBlob(file.sha, text);
+        }
+        return text;
+      },
+    ).catch((error: unknown) => {
+      this.say(`Couldn't read the plugins' files: ${messageOf(error)}`);
+      return null;
+    });
+    // Opened something else meanwhile: these were for the other one.
+    if (!texts || this.workspace !== workspace) return;
+    for (const [i, file] of wanted.entries()) {
+      const text = texts[i] as string;
+      // A folder's other files are listed unread, so with no id yet.
+      const sha = file.sha || (await blobSha(text));
+      const shown = edits.addOther({ ...file, sha }, text);
+      if (shown.conflict) conflicts.push(shown.conflict);
+      workspace.add(this.makeFile(file.path, shown.text));
+    }
+    if (conflicts.length) this.say(conflictNotice(conflicts, source.origin));
+    // Running plugins open them now; one starting later, when it starts.
+    this.plugins?.sync();
+    this.queueRepaint();
+    const pending = this.pendingPath;
+    if (pending && workspace.byPath(pending)) {
+      this.pendingPath = null;
+      await this.display(pending);
+    }
+  }
+
   // ------------------------------------------------------------ new files
 
   /** Why a path can't be a new file, or null if it can. */
   private newFileProblem(path: string): string | null {
-    if (!path) return "type a path, ending .mm0 or .auf";
-    if (!/\.(mm0|auf)$/.test(path))
-      return "a proof file's name ends .mm0 or .auf";
+    const kinds = [".mm0", ".auf", ...this.declared].join(", ");
+    if (!path) return `type a path, ending ${kinds}`;
+    if (!isProofFile(path) && !this.isDeclared(path))
+      return `a file's name ends ${kinds}`;
     const parts = path.split("/");
     if (
       path.startsWith("/") ||
@@ -724,6 +1229,7 @@ export class App {
     )
       return;
     this.diagnostics.set(params.uri, params.diagnostics);
+    this.plugins?.aufbauDiagnostics(params.uri, params.diagnostics, file.doc);
     if (file?.view && this.view) this.diagnostics.render(file, this.view);
   }
 
@@ -805,6 +1311,40 @@ export class App {
 
   // ------------------------------------------------------- references
 
+  /** The plugins' commands, and a way to review the plugins. */
+  private pluginCommands(): PaletteEntry[] {
+    const host = this.plugins;
+    if (!host?.plugins.length) return [];
+    const count = host.plugins.length;
+    const shown = this.viewShown;
+    return [
+      ...host.views().map((offer) => ({
+        label: `${offer.open && shown ? "Hide" : "Show"} ${offer.spec.title}`,
+        note: `a view, from the ${offer.plugin.descriptor.title} plugin`,
+        run: () =>
+          offer.open && shown
+            ? this.setViewShown(false)
+            : void this.showView(offer),
+      })),
+      ...host.panels().map((offer) => ({
+        label: `${offer.open ? "Hide" : "Show"} ${offer.spec.title}`,
+        note: `a panel, from the ${offer.plugin.descriptor.title} plugin`,
+        run: () =>
+          offer.open ? host.closePanel() : void this.showPanel(offer),
+      })),
+      ...host.commands().map((c) => ({
+        label: c.command,
+        note: c.source,
+        run: c.run,
+      })),
+      {
+        label: "Plugins…",
+        note: `${count === 1 ? "the plugin" : `the ${count} plugins`} vienna.toml names: run or stop`,
+        run: () => void this.reviewPlugins(),
+      },
+    ];
+  }
+
   /** Commands that act at the caret, run with the editor focused. */
   private editorCommands(): PaletteEntry[] {
     const view = this.view;
@@ -814,6 +1354,8 @@ export class App {
       view.focus();
       command(view);
     };
+    if (this.current && !this.current.proof)
+      return this.pluginServerCommands(view);
     return [
       { label: "Go to definition", note: "F12", run: at(jumpToDefinition) },
       {
@@ -846,6 +1388,64 @@ export class App {
         run: () => setTimeout(() => this.palette.open("@"), 0),
       },
     ];
+  }
+
+  /**
+   * In a file of a plugin's type: what its plugin offers there, of go to
+   * definition, find references, rename, formatting and the outline.
+   */
+  private pluginServerCommands(view: EditorView): PaletteEntry[] {
+    const uri = LSPPlugin.get(view)?.uri;
+    const proxy = this.proxy;
+    if (!uri || !proxy) return [];
+    const has = (key: keyof lsp.ServerCapabilities) => proxy.offers(uri, key);
+    const offers = {
+      definitionProvider: has("definitionProvider"),
+      referencesProvider: has("referencesProvider"),
+      renameProvider: has("renameProvider"),
+      documentFormattingProvider: has("documentFormattingProvider"),
+      documentSymbolProvider: has("documentSymbolProvider"),
+    };
+    const mod = isMac() ? "⌘" : "Ctrl ";
+    const at = (command: (view: EditorView) => unknown) => () => {
+      view.focus();
+      command(view);
+    };
+    const entries: Array<[unknown, PaletteEntry]> = [
+      [
+        offers.definitionProvider,
+        { label: "Go to definition", note: "F12", run: at(jumpToDefinition) },
+      ],
+      [
+        offers.referencesProvider,
+        {
+          label: "Find references",
+          note: "Shift F12",
+          run: () => void this.findReferences(view),
+        },
+      ],
+      [
+        offers.renameProvider,
+        { label: "Rename symbol…", note: "F2", run: at(renameSymbol) },
+      ],
+      [
+        offers.documentFormattingProvider,
+        {
+          label: "Format document",
+          note: "Shift Alt F",
+          run: at(formatDocument),
+        },
+      ],
+      [
+        offers.documentSymbolProvider,
+        {
+          label: "Go to symbol in file…",
+          note: `or type @ here · ${mod}Shift O`,
+          run: () => setTimeout(() => this.palette.open("@"), 0),
+        },
+      ],
+    ];
+    return entries.filter(([offered]) => offered).map(([, entry]) => entry);
   }
 
   /** Close the open goals in reach in the proof at the caret, and say so. */
@@ -915,13 +1515,26 @@ export class App {
   private outlineHidden = false;
   private outlineTimer = 0;
   private outlineSource = new OutlineSource(
-    () => this.client,
+    (uri) => this.outlineClient(uri),
     (uri) => {
       if (uri !== this.current?.uri) return;
       this.palette.update();
       this.renderOutline();
     },
   );
+
+  /**
+   * Who gives a file's outline: Aufbau, for a theory or proof file; for a
+   * file of a plugin's type, its plugin, if it gives one.
+   */
+  private outlineClient(uri: string): LSPClient | null {
+    const file = this.workspace?.getFile(uri);
+    if (!file) return null;
+    // Aufbau's outline for its files, as before; else a plugin's, if any.
+    if (file.proof || this.proxy?.offers(uri, "documentSymbolProvider"))
+      return this.client;
+    return null;
+  }
 
   /** The current file's outline (possibly a step behind the text), or null. */
   private currentOutline(): OutlineSymbol[] | null {
@@ -985,7 +1598,9 @@ export class App {
     const entries: PaletteEntry[] = symbols.map((symbol) => ({
       label: symbol.name,
       code: true,
-      note: `${symbol.detail} · line ${symbol.selection.start.line + 1}`,
+      note: [symbol.detail, `line ${symbol.selection.start.line + 1}`]
+        .filter(Boolean)
+        .join(" · "),
       run: () => this.jumpToSymbol(symbol),
     }));
     const text = query.slice(1).trim();
@@ -1015,9 +1630,11 @@ export class App {
 
   private renderOutline(): void {
     const file = this.current;
-    // Nothing on screen (an empty project): no outline of it either.
-    this.dom.outline.hidden = !file;
-    if (this.outlineHidden || !file) return;
+    // Nothing on screen (an empty project), or a file of a plugin's type
+    // whose plugin gives none: no outline.
+    const shown = !!file && !!this.outlineClient(file.uri);
+    this.dom.outline.hidden = !shown;
+    if (this.outlineHidden || !shown) return;
     const symbols = this.currentOutline();
     const list = this.dom.outlineList;
     if (!symbols) {
@@ -1181,6 +1798,7 @@ export class App {
         run: () => this.nextProblem(true, true),
       },
       ...this.editorCommands(),
+      ...this.pluginCommands(),
       {
         label: "Insert symbol…",
         note: "or type \\ here, or \\name in the editor",
@@ -1193,12 +1811,12 @@ export class App {
       },
     ];
     const workspace = this.workspace;
-    if (workspace && workspace.openCount() < workspace.files.length) {
+    if (workspace && workspace.openCount() < this.proofFiles().length) {
       entries.push({
         label: "Check every file",
         note: "slow, and memory-hungry on large projects",
         run: () => {
-          for (const file of workspace.files) this.openWithServer(file);
+          for (const file of this.proofFiles()) this.openWithServer(file);
         },
       });
     }
@@ -1276,7 +1894,7 @@ export class App {
   private projectSymbols(): ProjectSymbol[] {
     if (!this.symbols) {
       this.symbols = indexProject(
-        (this.workspace?.files ?? []).map((file) => ({
+        this.proofFiles().map((file) => ({
           path: file.path,
           text: file.currentDoc().toString(),
         })),
@@ -1419,19 +2037,30 @@ export class App {
       }
     }
     await this.edits.committed(files);
-    const listed = new Set(snapshot.files.map((f) => f.path));
+    const listed = new Set(
+      [...snapshot.files, ...(snapshot.others ?? [])].map((f) => f.path),
+    );
+    const updated = (list: readonly TreeFile[]) =>
+      list.map((f) =>
+        shas.has(f.path) ? { ...f, sha: shas.get(f.path) as string } : f,
+      );
+    // New files are now the repository's too: proof files loaded, others
+    // as the listing's others, for whatever plugin declares their type.
+    const made = files
+      .filter((f) => !listed.has(f.path))
+      .map((f) => ({ path: f.path, sha: f.sha }));
+    const byPath = (a: TreeFile, b: TreeFile) => a.path.localeCompare(b.path);
     this.snapshot = {
       ...snapshot,
       commit,
       files: [
-        ...snapshot.files.map((f) =>
-          shas.has(f.path) ? { ...f, sha: shas.get(f.path) as string } : f,
-        ),
-        // New files are now the repository's too.
-        ...files
-          .filter((f) => !listed.has(f.path))
-          .map((f) => ({ path: f.path, sha: f.sha })),
-      ].sort((a, b) => a.path.localeCompare(b.path)),
+        ...updated(snapshot.files),
+        ...made.filter((f) => isProofFile(f.path)),
+      ].sort(byPath),
+      others: [
+        ...updated(snapshot.others ?? []),
+        ...made.filter((f) => !isProofFile(f.path)),
+      ].sort(byPath),
     };
     this.queueRepaint();
     await source.save?.(this.snapshot);
@@ -1485,7 +2114,7 @@ export class App {
     this.kernel ??= new Kernel();
     try {
       const result = await this.kernel.run({
-        files: workspace.files.map((file) => ({
+        files: this.proofFiles().map((file) => ({
           path: `/${file.path}`,
           text: file.currentDoc().toString(),
         })),
@@ -1677,7 +2306,7 @@ export class App {
             }
           : null),
       checking: this.checking,
-      files: workspace?.files.length ?? 0,
+      files: this.proofFiles().length,
       open: workspace?.openCount() ?? 0,
       totals: this.diagnostics.total(),
       edited: this.edits?.size ?? 0,
@@ -1741,4 +2370,17 @@ function note(text: string): HTMLElement {
   li.className = "note";
   li.textContent = text;
   return li;
+}
+
+/** A file for the person to keep, downloaded as `name`. */
+function saveDownload(name: string, bytes: Uint8Array, type: string): void {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // Long enough for the browser to have started the download.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

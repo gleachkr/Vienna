@@ -100,8 +100,11 @@ export async function closeInReach(view: EditorView): Promise<string> {
       } catch {
         result = null;
       }
+      // Aufbau's own: a plugin's (marked by the proxy) aren't searches.
       const actions = Array.isArray(result)
-        ? (result as lsp.CodeAction[])
+        ? (
+            result as Array<lsp.CodeAction & { viennaSource?: string }>
+          ).filter((a) => !a.viennaSource)
         : [];
       // The first that finishes the job here: not a retry, not `sorry!`.
       for (const action of actions) {

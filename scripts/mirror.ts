@@ -63,27 +63,21 @@ const SKIP = new Set([
 ]);
 
 /**
- * The folder's proof files. In a git checkout, git lists them (tracked, plus
- * untracked files that aren't ignored), so build output and vendored clones
- * stay out. Other folders are walked.
+ * The folder's files, as a forge would list its repository: in a git
+ * checkout, what git lists (tracked, plus untracked files that aren't
+ * ignored), so build output and vendored clones stay out; other folders
+ * are walked. Nothing under a dot (.git, .env) either way.
  */
-async function proofFiles(root: string): Promise<string[]> {
+async function listedFiles(root: string): Promise<string[]> {
   const git = Bun.spawnSync(
-    [
-      "git",
-      "ls-files",
-      "--cached",
-      "--others",
-      "--exclude-standard",
-      "-z",
-      "--",
-      "*.mm0",
-      "*.auf",
-    ],
+    ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
     { cwd: root, stderr: "ignore" },
   );
   if (git.exitCode === 0) {
-    const listed = git.stdout.toString().split("\0").filter(Boolean);
+    const listed = git.stdout
+      .toString()
+      .split("\0")
+      .filter((path) => path && !hidden(path));
     // Tracked files deleted from the working tree are still listed.
     const present = [];
     for (const path of new Set(listed)) {
@@ -98,14 +92,16 @@ async function proofFiles(root: string): Promise<string[]> {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!SKIP.has(entry.name)) await walk(full);
-      } else if (/\.(mm0|auf)$/.test(entry.name)) {
-        out.push(relative(root, full).split(sep).join("/"));
-      }
+      } else out.push(relative(root, full).split(sep).join("/"));
     }
   }
   await walk(root);
   return out.sort();
 }
+
+/** Whether a path has a part starting with a dot. */
+const hidden = (path: string) =>
+  path.split("/").some((p) => p.startsWith("."));
 
 /** The id git gives a file's contents. */
 export function blobSha(content: Buffer): string {
@@ -146,9 +142,8 @@ export function commitToMirror(
 async function contentOf(repo: Repo, path: string): Promise<Buffer | null> {
   const committed = overlays.get(repo.name)?.get(path);
   if (committed) return committed;
-  // Proof files only, as the listings have: nothing else in a checkout
-  // (its .git, a secret) is served.
-  if (!/\.(mm0|auf)$/.test(path)) return null;
+  // Nothing under a dot: a checkout's .git, a secret in .env.
+  if (hidden(path)) return null;
   const file = resolve(repo.root, path);
   if (!file.startsWith(repo.root + sep)) return null;
   try {
@@ -160,7 +155,7 @@ async function contentOf(repo: Repo, path: string): Promise<Buffer | null> {
 
 async function listing(repo: Repo) {
   const tree = [];
-  const paths = new Set(await proofFiles(repo.root));
+  const paths = new Set(await listedFiles(repo.root));
   for (const path of overlays.get(repo.name)?.keys() ?? []) paths.add(path);
   for (const path of [...paths].sort()) {
     const content = await contentOf(repo, path);

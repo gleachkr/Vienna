@@ -26,7 +26,7 @@ import {
   snapshotOf,
   type TreeFile,
 } from "./readers";
-import { isProofFile, originOf, type RepoSpec } from "./spec";
+import { isListed, originOf, type RepoSpec } from "./spec";
 
 // isomorphic-git expects Node's Buffer as a global.
 (globalThis as { Buffer?: unknown }).Buffer ??= Buffer;
@@ -185,7 +185,7 @@ async function listTree(
     const path = prefix + entry.path;
     if (entry.type === "tree") {
       files.push(...(await listTree(fs, entry.oid, `${path}/`)));
-    } else if (entry.type === "blob" && isProofFile(path)) {
+    } else if (entry.type === "blob" && isListed(path)) {
       files.push({ path, sha: entry.oid });
     }
   }
@@ -203,8 +203,17 @@ export const git: Reader = {
     return snapshotOf(spec, ref, at, files, false);
   },
 
-  async read(snapshot: RepoSnapshot, path: string) {
-    const file = snapshot.files.find((f) => f.path === path);
+  async read(snapshot: RepoSnapshot, path: string, context) {
+    return new TextDecoder().decode(
+      await git.readBytes(snapshot, path, context),
+    );
+  },
+
+  async readBytes(snapshot: RepoSnapshot, path: string) {
+    const file =
+      [...snapshot.files, ...(snapshot.others ?? [])].find(
+        (f) => f.path === path,
+      ) ?? (snapshot.manifest?.path === path ? snapshot.manifest : undefined);
     if (!file) throw new ForgeError(`${path} isn't in this listing.`);
     const { fs } = await cloneAt(
       snapshot.spec,
@@ -213,7 +222,7 @@ export const git: Reader = {
     );
     try {
       const { blob } = await isogit.readBlob({ fs, dir: "/", oid: file.sha });
-      return new TextDecoder().decode(blob);
+      return blob;
     } catch {
       // The branch moved on since it was listed, and the file with it.
       throw new ForgeError(

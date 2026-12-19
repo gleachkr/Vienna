@@ -21,6 +21,12 @@ export abstract class Page {
 
   /** Evaluate an expression in the page, awaiting it; JSON-able results. */
   protected abstract evaluate<T>(expression: string): Promise<T>;
+  /**
+   * Evaluate an expression in each of the page's frames (not the page
+   * itself), in no particular order: a sandboxed frame's DOM, which the
+   * page can't reach.
+   */
+  protected abstract evaluateInFrames<T>(expression: string): Promise<T[]>;
   abstract goto(url: string): Promise<void>;
   abstract reload(): Promise<void>;
   abstract viewport(
@@ -50,6 +56,52 @@ export abstract class Page {
         ? fn
         : `(${fn.toString()})(...${JSON.stringify(args)})`;
     return this.evaluate<T>(expression);
+  }
+
+  /** Run a function or expression in each of the page's frames. */
+  inFrames<T>(
+    fn: string | ((...args: never[]) => unknown),
+    ...args: unknown[]
+  ): Promise<T[]> {
+    const expression =
+      typeof fn === "string"
+        ? fn
+        : `(${fn.toString()})(...${JSON.stringify(args)})`;
+    return this.evaluateInFrames<T>(expression);
+  }
+
+  /** The text of the first frame where `selector` matches, or null. */
+  async frameText(selector: string): Promise<string | null> {
+    const texts = await this.inFrames<string | null>(
+      (s: string) => document.querySelector(s)?.textContent ?? null,
+      selector,
+    );
+    return texts.find((t) => t !== null) ?? null;
+  }
+
+  /**
+   * Click the first element matching `selector` in a frame: the one inside
+   * the page's `frame` element (as `frame` selects it).
+   */
+  async clickInFrame(frame: string, selector: string): Promise<void> {
+    const inner = (
+      await this.inFrames<{ x: number; y: number } | null>((s: string) => {
+        const r = document.querySelector(s)?.getBoundingClientRect();
+        return r
+          ? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+          : null;
+      }, selector)
+    ).find((p) => p !== null);
+    if (!inner) throw new Error(`Couldn't find ${selector} in a frame`);
+    const box = await this.eval<{ left: number; top: number } | null>(
+      (s: string) => {
+        const r = document.querySelector(s)?.getBoundingClientRect();
+        return r ? { left: r.left, top: r.top } : null;
+      },
+      frame,
+    );
+    if (!box) throw new Error(`Couldn't find ${frame}`);
+    await this.mouse("click", box.left + inner.x, box.top + inner.y);
   }
 
   /** Wait until a page expression (or the promise it gives) is truthy. */
@@ -147,6 +199,29 @@ export abstract class Page {
    * `text` (which must lie within one highlighted token), and focus it.
    */
   async caret(text: string, offset = 0): Promise<void> {
+    // CodeMirror reads the new selection later (selectionchange): until
+    // then a key pressed, Ctrl+K say, acts at the old caret. And a file
+    // just opened may redraw its lines meanwhile (highlighting arriving),
+    // losing a selection in the text it replaced. So place it until its
+    // line is CodeMirror's active one (a fixed 50 ms wasn't always enough
+    // on CI).
+    const read = `[...document.querySelectorAll('.cm-activeLine')].some(l => l.textContent.includes(${JSON.stringify(text)}))`;
+    for (let tries = 1; ; tries++) {
+      await this.placeCaret(text, offset);
+      try {
+        await this.waitFor(read, "", 1000);
+        break;
+      } catch {
+        if (tries >= 10)
+          throw new Error(
+            `CodeMirror never read the caret at ${JSON.stringify(text)}`,
+          );
+      }
+    }
+    await Bun.sleep(50); // the line was active already: its offset, too
+  }
+
+  private async placeCaret(text: string, offset: number): Promise<void> {
     const found = await this.eval<boolean>(
       (needle: string, at: number) => {
         for (const line of document.querySelectorAll(".cm-line")) {
@@ -173,7 +248,6 @@ export abstract class Page {
       offset,
     );
     if (!found) throw new Error(`Couldn't find ${JSON.stringify(text)}`);
-    await Bun.sleep(50); // let CodeMirror read the new selection
   }
 }
 

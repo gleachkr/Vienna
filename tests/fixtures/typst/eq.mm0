@@ -1,0 +1,13 @@
+-- A tiny equational theory, for closing the open goals in reach.
+delimiter $ ( ) $;
+provable sort wff;
+--| @unknown ?
+sort nat;
+term z: nat; prefix z: $0$ prec max;
+term s (a: nat): nat;
+term eq (a b: nat): wff; infixl eq: $=$ prec 50;
+axiom refl (a: nat): $ a = a $;
+axiom trans (a b c: nat): $ a = b $ > $ b = c $ > $ a = c $;
+theorem chain: $ 0 = s 0 $ > $ s 0 = s (s 0) $ > $ 0 = s (s 0) $;
+--| Twelve premises, none needed.
+theorem many: $ 0 = 0 $ > $ s (0) = s (0) $ > $ s (s (0)) = s (s (0)) $ > $ s (s (s (0))) = s (s (s (0))) $ > $ 0 = 0 $ > $ s (0) = s (0) $ > $ s (s (0)) = s (s (0)) $ > $ s (s (s (0))) = s (s (s (0))) $ > $ 0 = 0 $ > $ s (0) = s (0) $ > $ s (s (0)) = s (s (0)) $ > $ s (s (s (0))) = s (s (s (0))) $ > $ 0 = 0 $;

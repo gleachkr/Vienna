@@ -23,6 +23,7 @@ import {
 import type * as lsp from "vscode-languageserver-protocol";
 import { offsetOf } from "../lsp/diagnostics";
 import type { ViennaWorkspace } from "../lsp/workspace";
+import { editsByUri } from "../lsp/workspace-edit";
 import { matchedAt, rank } from "../ui/match";
 import { occurrencesIn, selectUnknown, UNKNOWN_IN_LINE } from "./unknowns";
 
@@ -36,6 +37,13 @@ const SEARCH_DELAY_MS = 1000;
 const SEARCH_LINE = /\bby\s+\?(?![\w?])|\b(?:auto|exact|conversion)\?/;
 /** How long a search runs before the line says so. */
 const SEARCHING_AFTER_MS = 400;
+
+/**
+ * A code action from a plugin, marked with the plugin's name: the server
+ * the editor speaks to is Aufbau's and the plugins' together (lsp/proxy.ts),
+ * which marks theirs.
+ */
+type SourcedAction = lsp.CodeAction & { viennaSource?: string };
 
 /** A search under way for the line ending at `pos`, from one query. */
 interface Searching {
@@ -205,10 +213,17 @@ async function query(view: EditorView, state: { generation: number }) {
     line.to > view.state.doc.length
   )
     return;
-  const server = Array.isArray(result)
-    ? (result as lsp.CodeAction[]).filter((action) => action?.edit)
+  const all = Array.isArray(result)
+    ? (result as SourcedAction[]).filter((action) => action?.edit)
     : [];
-  const actions = withLocalActions(view, server, line.from, line.text);
+  // Aufbau's, then the plugins' (placed among Vienna's own).
+  const actions = withLocalActions(
+    view,
+    all.filter((a) => !a.viennaSource),
+    line.from,
+    line.text,
+    all.filter((a) => a.viennaSource),
+  );
   const current = view.state.field(offerField, false);
   if (actions.length)
     view.dispatch({ effects: setOffer.of({ actions, pos: line.to }) });
@@ -220,14 +235,15 @@ const FILL_UNKNOWN = "vienna.fillUnknown";
 
 /**
  * The server's suggestions, plus "Fill in ?b" for each named unknown on
- * the line ("everywhere" when it occurs more than once in its proof).
- * They go before "Admit with sorry!", which stays last.
+ * the line ("everywhere" when it occurs more than once in its proof), and
+ * the plugins'. They go before "Admit with sorry!", which stays last.
  */
 function withLocalActions(
   view: EditorView,
   server: lsp.CodeAction[],
   lineFrom: number,
   lineText: string,
+  plugins: lsp.CodeAction[] = [],
 ): lsp.CodeAction[] {
   const local: lsp.CodeAction[] = [];
   const seen = new Set<string>();
@@ -242,6 +258,7 @@ function withLocalActions(
       command: { title: "Fill in", command: FILL_UNKNOWN, arguments: [at] },
     });
   }
+  local.push(...plugins);
   if (!local.length) return server;
   const admit = server.findIndex((a) => a.title.startsWith("Admit"));
   const cut = admit < 0 ? server.length : admit;
@@ -340,7 +357,7 @@ function previewsFor(
   action: lsp.CodeAction,
 ): Preview[] {
   const doc = state.doc;
-  const edits = (editsByUri(action).get(uri) ?? [])
+  const edits = (editsByUri(action.edit).get(uri) ?? [])
     .map((e) => ({
       from: offsetOf(doc, e.range.start),
       to: offsetOf(doc, e.range.end),
@@ -437,6 +454,14 @@ function openMenu(
         item.append(
           ...emphasize(action.title, matchedAt(query, action.title)),
         );
+        // A plugin's suggestion says whose it is.
+        const source = (action as SourcedAction).viennaSource;
+        if (source) {
+          const note = document.createElement("span");
+          note.className = "vienna-menu-source";
+          note.textContent = source;
+          item.append(note);
+        }
         item.addEventListener("mousemove", () => {
           if (active !== i) {
             active = i;
@@ -578,26 +603,6 @@ function emphasize(text: string, at: number[] | null): Node[] {
 }
 
 /** Apply a code action's edits, in this file and any other it touches. */
-/** A code action's text edits, by the file they change. */
-function editsByUri(action: lsp.CodeAction): Map<string, lsp.TextEdit[]> {
-  const perUri = new Map<string, lsp.TextEdit[]>();
-  const edit = action.edit;
-  if (!edit) return perUri;
-  if (edit.changes) {
-    for (const [uri, edits] of Object.entries(edit.changes))
-      perUri.set(uri, edits);
-  }
-  for (const change of edit.documentChanges ?? []) {
-    if ("textDocument" in change) {
-      perUri.set(change.textDocument.uri, [
-        ...(perUri.get(change.textDocument.uri) ?? []),
-        ...(change.edits as lsp.TextEdit[]),
-      ]);
-    }
-  }
-  return perUri;
-}
-
 function applyAction(view: EditorView, action: lsp.CodeAction): void {
   if (action.command?.command === FILL_UNKNOWN) {
     const [at] = (action.command.arguments ?? []) as [number];
@@ -607,7 +612,7 @@ function applyAction(view: EditorView, action: lsp.CodeAction): void {
   }
   const plugin = LSPPlugin.get(view);
   if (!plugin || !action.edit) return;
-  const perUri = editsByUri(action);
+  const perUri = editsByUri(action.edit);
   // Every file, this one included, goes through the workspace, so an action
   // touching several files undoes as one step (see ViennaWorkspace).
   const workspace = plugin.client.workspace;

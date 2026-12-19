@@ -1,0 +1,44 @@
+{
+  "name": "Blueprint",
+  "version": "0.2.0",
+  "api": 1,
+  "main": "worker.js",
+  "files": ["*.auf", "*.mm0"],
+  "network": [],
+  "views": [
+    {
+      "id": "blueprint",
+      "title": "Blueprint",
+      "main": "view.js"
+    }
+  ],
+  "configuration": {
+    "properties": {
+      "routing": {
+        "type": "string",
+        "enum": ["orthogonal", "splines"],
+        "enumItemLabels": ["Orthogonal", "Splines"],
+        "enumDescriptions": [
+          "Right angles, each edge in a lane of its own: fewer crossings, nothing running together",
+          "Curves: softer, but edges bundle where they meet"
+        ],
+        "default": "orthogonal",
+        "title": "Edges",
+        "description": "How the blueprint draws what cites what."
+      },
+      "fold": {
+        "type": "string",
+        "enum": ["lemmas", "any", "none"],
+        "enumItemLabels": ["Lemmas", "Any theorem", "Nothing"],
+        "enumDescriptions": [
+          "Lemmas (an .auf file's own) cited by just one theorem",
+          "Any theorem cited by just one other",
+          "Draw every theorem"
+        ],
+        "default": "lemmas",
+        "title": "Fold into what cites them",
+        "description": "What is drawn inside the one theorem citing it, shown on a click."
+      }
+    }
+  }
+}

@@ -45,7 +45,9 @@ test("the mirror answers like GitHub", async () => {
   const tree = await (
     await get(`api.github.com/repos/fixture/multi/git/trees/${commit}`)
   )?.json();
+  // Everything, as a forge lists it: Vienna picks what it loads.
   expect(tree.tree.map((t: { path: string }) => t.path)).toEqual([
+    "README.md",
     "base.auf",
     "base.mm0",
     "lemmas.auf",
@@ -56,6 +58,11 @@ test("the mirror answers like GitHub", async () => {
     await get(`raw.githubusercontent.com/fixture/multi/${commit}/main.mm0`)
   )?.text();
   expect(raw).toBe(readFileSync(resolve(fixture, "main.mm0"), "utf8"));
+  // Nothing under a dot, though: a checkout's .git, a secret in .env.
+  const hidden = await get(
+    `raw.githubusercontent.com/fixture/multi/${commit}/.git/config`,
+  );
+  expect(hidden?.status).toBe(404);
 });
 
 test("the mirror won't serve files outside a repository", async () => {
@@ -79,7 +86,7 @@ test("the mirror answers like GitLab and Forgejo", async () => {
   const gitlabTree = await (
     await at("gitlab.com/api/v4/projects/g%2Fs%2Fp/repository/tree")
   )?.json();
-  expect(gitlabTree).toHaveLength(5);
+  expect(gitlabTree).toHaveLength(6);
   const raw = await (
     await at(
       "gitlab.com/api/v4/projects/g%2Fs%2Fp/repository/files/main.mm0/raw",
@@ -92,7 +99,7 @@ test("the mirror answers like GitLab and Forgejo", async () => {
   const tree = await (
     await at(`codeberg.org/api/v1/repos/o/r/git/trees/${commits[0].sha}`)
   )?.json();
-  expect(tree.total_count).toBe(5);
+  expect(tree.total_count).toBe(6);
 });
 
 test("a private repository answers only to the signed-in token", async () => {

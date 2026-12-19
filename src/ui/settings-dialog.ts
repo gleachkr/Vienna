@@ -1,6 +1,8 @@
-// The settings dialog, rendered from the SETTINGS declarations, and the
-// accounts Vienna can sign in to. Changes apply as soon as they're made;
-// there is nothing to save.
+// The settings dialog, rendered from the SETTINGS declarations, the
+// repository's plugins' settings (each plugin's own declaration, from its
+// plugin.json: see src/plugins/configuration.ts), and the accounts Vienna
+// can sign in to. Changes apply as soon as they're made; there is nothing
+// to save.
 
 import {
   account,
@@ -10,16 +12,34 @@ import {
   signOut,
 } from "../forge/auth";
 import { installUrl } from "../forge/source";
+import type { ConfigSpec } from "../plugins/configuration";
 import {
   getSettings,
   SETTINGS,
   type Settings,
   updateSettings,
 } from "../settings";
+import { megabytes, plural } from "../text";
 import { closeOnBackdrop } from "./dialog";
+
+/** A plugin's settings, as the dialog shows them. */
+export interface PluginSettings {
+  title: string;
+  specs: ConfigSpec[];
+  /** Each setting's value as it stands. */
+  values: Record<string, unknown>;
+  set(key: string, value: unknown): void;
+  /** What it keeps in this browser, if it keeps any: to see and clear. */
+  cache?: {
+    size(): Promise<{ count: number; bytes: number }>;
+    clear(): Promise<void>;
+  };
+}
 
 export class SettingsDialog {
   private body: HTMLElement;
+  private plugins: () => PluginSettings[] = () => [];
+  private shownPlugins: PluginSettings[] = [];
 
   constructor(private dialog: HTMLDialogElement) {
     this.body = dialog.querySelector(".settings-body") as HTMLElement;
@@ -29,10 +49,36 @@ export class SettingsDialog {
     closeOnBackdrop(dialog, () => dialog.close());
     this.body.addEventListener("change", (event) => {
       const input = event.target as HTMLInputElement;
+      const { plugin, key } = input.dataset;
+      if (plugin !== undefined && key !== undefined) {
+        this.changePlugin(Number(plugin), key, input);
+        return;
+      }
       if (input.name) {
         updateSettings({ [input.name]: input.value } as Partial<Settings>);
       }
     });
+  }
+
+  /** Where the open repository's plugins' settings come from. */
+  setPlugins(source: () => PluginSettings[]): void {
+    this.plugins = source;
+  }
+
+  private changePlugin(index: number, key: string, input: HTMLInputElement) {
+    const plugin = this.shownPlugins[index];
+    const spec = plugin?.specs.find((s) => s.key === key);
+    if (!plugin || !spec) return;
+    let value: unknown = input.value;
+    if (spec.kind === "boolean") value = input.value === "true";
+    else if (spec.kind === "number") {
+      value = Number(input.value);
+      if (input.value.trim() === "" || !input.checkValidity()) return;
+    } else if (spec.kind === "choice")
+      value = spec.choices.find(
+        (c) => String(c.value) === input.value,
+      )?.value;
+    plugin.set(key, value);
   }
 
   open(): void {
@@ -83,8 +129,127 @@ export class SettingsDialog {
       section.append(fieldset);
     }
     this.body.replaceChildren(...sections.values());
+    this.shownPlugins = this.plugins();
+    this.body.append(
+      ...this.shownPlugins.map((plugin, i) => this.pluginSection(plugin, i)),
+    );
     const accounts = this.accounts();
     if (accounts) this.body.append(accounts);
+  }
+
+  /** A plugin's settings, a control for each. */
+  private pluginSection(plugin: PluginSettings, index: number): HTMLElement {
+    const section = document.createElement("section");
+    section.className = "plugin-settings";
+    const heading = document.createElement("h3");
+    heading.textContent = plugin.title;
+    section.append(heading);
+    for (const spec of plugin.specs) {
+      const value = plugin.values[spec.key];
+      const fieldset = document.createElement("fieldset");
+      const legend = document.createElement("legend");
+      legend.textContent = spec.title;
+      fieldset.append(legend);
+      if (spec.description) {
+        const p = document.createElement("p");
+        p.className = "description";
+        p.textContent = spec.description;
+        fieldset.append(p);
+      }
+      const name = `plugin-${index}-${spec.key}`;
+      const mark = (input: HTMLInputElement) => {
+        input.dataset.plugin = String(index);
+        input.dataset.key = spec.key;
+        return input;
+      };
+      if (spec.kind === "choice" || spec.kind === "boolean") {
+        const options =
+          spec.kind === "choice"
+            ? spec.choices.map((c) => ({
+                value: String(c.value),
+                label: c.label,
+                title: c.description,
+                on: c.value === value,
+              }))
+            : [true, false].map((b) => ({
+                value: String(b),
+                label: b ? "On" : "Off",
+                title: null,
+                on: value === b,
+              }));
+        const choices = document.createElement("div");
+        choices.className = "choices";
+        for (const option of options) {
+          const label = document.createElement("label");
+          if (option.title) label.title = option.title;
+          const input = mark(document.createElement("input"));
+          input.type = "radio";
+          input.name = name;
+          input.value = option.value;
+          input.checked = option.on;
+          const text = document.createElement("span");
+          text.textContent = option.label;
+          label.append(input, text);
+          choices.append(label);
+        }
+        fieldset.append(choices);
+      } else if (spec.kind === "number" || spec.kind === "string") {
+        const input = mark(document.createElement("input"));
+        input.className = "field";
+        input.name = name;
+        input.setAttribute("aria-label", spec.title);
+        if (spec.kind === "number") {
+          input.type = "number";
+          if (spec.minimum !== null) input.min = String(spec.minimum);
+          if (spec.maximum !== null) input.max = String(spec.maximum);
+          input.step = spec.integer ? "1" : "any";
+        } else input.type = "text";
+        input.value = String(value ?? "");
+        fieldset.append(input);
+      }
+      section.append(fieldset);
+    }
+    if (plugin.cache) section.append(this.kept(plugin.cache));
+    return section;
+  }
+
+  /** What a plugin keeps in this browser, and a button to clear it. */
+  private kept(cache: NonNullable<PluginSettings["cache"]>): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "kept";
+    const name = document.createElement("span");
+    name.className = "kept-name";
+    name.textContent = "Browser cache";
+    name.title =
+      "Files downloaded for the plugin, and files it fetched, kept so they needn't be fetched again. Cleared, they're fetched again when needed.";
+    const state = document.createElement("span");
+    state.className = "kept-state";
+    state.textContent = "…";
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.textContent = "Clear";
+    clear.hidden = true;
+    const show = ({ count, bytes }: { count: number; bytes: number }) => {
+      state.textContent = count
+        ? `${plural(count, "file")}, ${megabytes(bytes)}`
+        : "Nothing";
+      clear.disabled = false;
+      clear.hidden = count === 0;
+    };
+    void cache.size().then(show, () => {
+      state.textContent = "Unknown";
+    });
+    clear.addEventListener("click", () => {
+      clear.disabled = true;
+      void cache
+        .clear()
+        .then(() => cache.size())
+        .then(show, () => {
+          state.textContent = "Couldn't clear it";
+        });
+    });
+    row.append(name, state, clear);
+    return row;
   }
 
   /** One row per forge Vienna can sign in to, if any is set up. */

@@ -140,6 +140,10 @@ export class Chromium implements Browser {
   }
 }
 
+interface FrameTree {
+  frame: { id: string };
+}
+
 const MODIFIERS = { alt: 1, ctrl: 2, meta: 4, shift: 8 } as const;
 
 const NAMED: Record<string, { code: string; keyCode: number }> = {
@@ -150,6 +154,7 @@ const NAMED: Record<string, { code: string; keyCode: number }> = {
   F12: { code: "F12", keyCode: 123 },
   ArrowDown: { code: "ArrowDown", keyCode: 40 },
   ArrowUp: { code: "ArrowUp", keyCode: 38 },
+  ArrowLeft: { code: "ArrowLeft", keyCode: 37 },
   End: { code: "End", keyCode: 35 },
   Home: { code: "Home", keyCode: 36 },
   Backspace: { code: "Backspace", keyCode: 8 },
@@ -251,6 +256,48 @@ class ChromiumPage extends Page {
       );
     }
     return result.result.value as T;
+  }
+
+  protected async evaluateInFrames<T>(expression: string): Promise<T[]> {
+    // Sandboxed frames run in processes of their own: targets to attach
+    // to, rather than frames in the page's tree.
+    const { frameTree } = await this.send<{ frameTree: FrameTree }>(
+      "Page.getFrameTree",
+    );
+    const { targetInfos } = await this.connection.send<{
+      targetInfos: Array<{
+        targetId: string;
+        type: string;
+        parentFrameId?: string;
+      }>;
+    }>("Target.getTargets");
+    const out: T[] = [];
+    for (const target of targetInfos) {
+      if (target.type !== "iframe") continue;
+      if (target.parentFrameId !== frameTree.frame.id) continue;
+      const { sessionId } = await this.connection.send<{ sessionId: string }>(
+        "Target.attachToTarget",
+        { targetId: target.targetId, flatten: true },
+      );
+      try {
+        const result = await this.connection.send<{
+          result: { value?: T };
+          exceptionDetails?: { text?: string };
+        }>(
+          "Runtime.evaluate",
+          { expression, awaitPromise: true, returnByValue: true },
+          sessionId,
+        );
+        if (result.exceptionDetails)
+          throw new Error(
+            result.exceptionDetails.text ?? "evaluation failed",
+          );
+        out.push(result.result.value as T);
+      } finally {
+        await this.connection.send("Target.detachFromTarget", { sessionId });
+      }
+    }
+    return out;
   }
 
   // A key event per character, as real typing makes (and as the Firefox

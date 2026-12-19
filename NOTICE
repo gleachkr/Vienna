@@ -1,0 +1,9 @@
+Vienna
+Copyright 2026 Graham Leach-Krouse
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The built site and Vienna's own plugins bundle code by others, each under
+its own licence, listed with its licence text in THIRD-PARTY-NOTICES.md.
+Among them, elkjs (in the Blueprint plugin) is under the Eclipse Public
+License 2.0; its source is at https://github.com/kieler/elkjs.

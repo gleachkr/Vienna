@@ -17,7 +17,7 @@
 // unless the person chooses to (overwrite).
 
 import type { Text } from "@codemirror/state";
-import type { RepoSnapshot } from "./forge/readers";
+import type { RepoSnapshot, TreeFile } from "./forge/readers";
 import type { Source } from "./forge/source";
 import { deleteEdit, type Edit, listEdits, putEdit } from "./store";
 import { messageOf } from "./text";
@@ -50,6 +50,11 @@ export class Edits {
   private stale = new Map<string, string | null>();
   /** Files whose lines end CRLF, written back that way. */
   private crlf = new Set<string>();
+  /**
+   * Kept edits to the listing's other files, held until a plugin declares
+   * their type and they're added (`addOther`): not taken for files gone.
+   */
+  private deferred = new Map<string, Edit>();
   /** What was last written per path, for folders opened read-write. */
   private written = new Map<string, string>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -94,26 +99,20 @@ export class Edits {
     const files: Array<{ path: string; text: string }> = [];
     const conflicts: Conflict[] = [];
     snapshot.files.forEach((file, i) => {
-      const base = { sha: file.sha, text: texts[i] as string };
-      this.bases.set(file.path, base);
-      if (base.text.includes("\r\n")) this.crlf.add(file.path);
       const edit = byPath.get(file.path);
       byPath.delete(file.path);
-      if (!edit || edit.text === base.text) {
-        if (edit) void this.forget(file.path);
-        files.push({ path: file.path, text: base.text });
-        return;
-      }
-      this.edited.add(file.path);
-      if (edit.baseSha !== file.sha) {
-        this.stale.set(file.path, edit.baseSha || null);
-        conflicts.push({
-          path: file.path,
-          kind: edit.baseSha ? "changed" : "made",
-        });
-      }
-      files.push({ path: file.path, text: edit.text });
+      const taken = this.take(file, texts[i] as string, edit);
+      if (taken.conflict) conflicts.push(taken.conflict);
+      files.push({ path: file.path, text: taken.text });
     });
+    // Edits to other files wait to see whether they're added.
+    this.deferred.clear();
+    for (const file of snapshot.others ?? []) {
+      const edit = byPath.get(file.path);
+      if (!edit) continue;
+      byPath.delete(file.path);
+      this.deferred.set(file.path, edit);
+    }
     // Files made here, and edits to files the repository no longer has,
     // within the folder that was opened.
     const folder = source.folder;
@@ -129,6 +128,41 @@ export class Edits {
       files.push({ path: edit.path, text: edit.text });
     }
     return { files, conflicts, elsewhere };
+  }
+
+  /**
+   * One of the listing's other files, added once a plugin declares its
+   * type: its text as last edited here, if it was, else as listed.
+   */
+  addOther(
+    file: TreeFile,
+    text: string,
+  ): { text: string; conflict?: Conflict } {
+    const edit = this.deferred.get(file.path);
+    this.deferred.delete(file.path);
+    return this.take(file, text, edit);
+  }
+
+  /** A listed file's base, and the text to show: an edit kept, or it. */
+  private take(
+    file: TreeFile,
+    text: string,
+    edit: Edit | undefined,
+  ): { text: string; conflict?: Conflict } {
+    const base = { sha: file.sha, text };
+    this.bases.set(file.path, base);
+    if (text.includes("\r\n")) this.crlf.add(file.path);
+    if (!edit || edit.text === text) {
+      if (edit) void this.forget(file.path);
+      return { text };
+    }
+    this.edited.add(file.path);
+    if (edit.baseSha === file.sha) return { text: edit.text };
+    this.stale.set(file.path, edit.baseSha || null);
+    return {
+      text: edit.text,
+      conflict: { path: file.path, kind: edit.baseSha ? "changed" : "made" },
+    };
   }
 
   /**

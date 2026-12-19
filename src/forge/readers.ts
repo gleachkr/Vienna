@@ -12,14 +12,16 @@ import {
   forgejoApi,
   githubApi,
   gitlabApi,
-  isProofFile,
   type RepoSpec,
+  withManifest,
 } from "./spec";
 
 export interface TreeFile {
   path: string;
   /** Git blob id, used as the cache key for the file's contents. */
   sha: string;
+  /** Its size in bytes, where the forge's listing says. */
+  size?: number;
 }
 
 export interface RepoSnapshot {
@@ -29,6 +31,14 @@ export interface RepoSnapshot {
   files: TreeFile[];
   /** True when the forge listed only part of a very large tree. */
   truncated: boolean;
+  /** The opened folder's `vienna.toml`, if it has one; not in `files`. */
+  manifest?: TreeFile;
+  /**
+   * The folder's other files, not loaded: those of a type a plugin
+   * declares are, once its plugin.json is read. Absent from a listing
+   * saved before there were any.
+   */
+  others?: TreeFile[];
   /** When the listing was fetched (ms since the epoch). */
   fetchedAt: number;
 }
@@ -45,7 +55,20 @@ export interface Reader {
     path: string,
     context: RequestContext,
   ): Promise<string>;
+  /** A file's bytes, as they are: an image, say, which a plugin reads. */
+  readBytes(
+    snapshot: RepoSnapshot,
+    path: string,
+    context: RequestContext,
+  ): Promise<Uint8Array>;
 }
+
+/** An entry's size, if its listing gives one. */
+const sizeOf = (entry: Record<string, unknown>) =>
+  typeof entry.size === "number" ? { size: entry.size } : {};
+
+const bytesOf = async (response: Response) =>
+  new Uint8Array(await response.arrayBuffer());
 
 /** Keep the proof files under the spec's folder, sorted, as a snapshot. */
 export function snapshotOf(
@@ -56,10 +79,18 @@ export function snapshotOf(
   truncated: boolean,
 ): RepoSnapshot {
   const prefix = spec.path ? `${spec.path}/` : "";
-  const files = [...entries]
-    .filter((f) => f.path.startsWith(prefix) && isProofFile(f.path))
-    .sort((a, b) => a.path.localeCompare(b.path));
-  return { spec, ref, commit, files, truncated, fetchedAt: Date.now() };
+  const { files, manifest, others } = withManifest(entries, prefix);
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  return {
+    spec,
+    ref,
+    commit,
+    files,
+    others,
+    truncated,
+    fetchedAt: Date.now(),
+    ...(manifest ? { manifest } : {}),
+  };
 }
 
 // ------------------------------------------------------------------ GitHub
@@ -68,6 +99,26 @@ export function snapshotOf(
 // requests. Anonymous reads of contents go to raw.githubusercontent.com,
 // which doesn't count against the API's limit; signed in, contents come
 // from the API, because the raw host refuses a token across origins.
+
+/** A file on GitHub, as it is: by its blob signed in, else raw. */
+async function githubRaw(
+  snapshot: RepoSnapshot,
+  path: string,
+  context: RequestContext,
+): Promise<Response> {
+  const { spec, commit } = snapshot;
+  if (context.token) {
+    const sha = [...snapshot.files, ...(snapshot.others ?? [])].find(
+      (f) => f.path === path,
+    )?.sha;
+    if (sha) {
+      const url = `${githubApi(spec)}/git/blobs/${sha}`;
+      return forgeGet(url, context, "application/vnd.github.raw+json");
+    }
+  }
+  const url = `https://raw.githubusercontent.com/${spec.owner}/${spec.repo}/${commit}/${encodePath(path)}`;
+  return forgeGet(url, { ...context, token: null });
+}
 
 export const github: Reader = {
   async snapshot(spec, context) {
@@ -101,24 +152,18 @@ export const github: Reader = {
       entries.push({
         path: String(entry.path),
         sha: String(entry.sha),
+        ...sizeOf(entry),
       });
     }
     return snapshotOf(spec, ref, commit, entries, Boolean(tree.truncated));
   },
 
   async read(snapshot, path, context) {
-    const { spec, commit } = snapshot;
-    if (context.token) {
-      const sha = snapshot.files.find((f) => f.path === path)?.sha;
-      if (sha) {
-        const url = `${githubApi(spec)}/git/blobs/${sha}`;
-        return (
-          await forgeGet(url, context, "application/vnd.github.raw+json")
-        ).text();
-      }
-    }
-    const url = `https://raw.githubusercontent.com/${spec.owner}/${spec.repo}/${commit}/${encodePath(path)}`;
-    return (await forgeGet(url, { ...context, token: null })).text();
+    return (await githubRaw(snapshot, path, context)).text();
+  },
+
+  async readBytes(snapshot, path, context) {
+    return bytesOf(await githubRaw(snapshot, path, context));
   },
 };
 
@@ -188,8 +233,11 @@ export const gitlab: Reader = {
   },
 
   async read(snapshot, path, context) {
-    const url = `${gitlabApi(snapshot.spec)}/repository/files/${encodeURIComponent(path)}/raw?ref=${snapshot.commit}`;
-    return (await forgeGet(url, context)).text();
+    return (await gitlabRaw(snapshot, path, context)).text();
+  },
+
+  async readBytes(snapshot, path, context) {
+    return bytesOf(await gitlabRaw(snapshot, path, context));
   },
 };
 
@@ -242,6 +290,7 @@ export const forgejo: Reader = {
         entries.push({
           path: String(entry.path),
           sha: String(entry.sha),
+          ...sizeOf(entry),
         });
       }
       total = Number(tree.total_count ?? 0);
@@ -253,7 +302,28 @@ export const forgejo: Reader = {
   },
 
   async read(snapshot, path, context) {
-    const url = `${forgejoApi(snapshot.spec)}/raw/${encodePath(path)}?ref=${snapshot.commit}`;
-    return (await forgeGet(url, context)).text();
+    return (await forgejoRaw(snapshot, path, context)).text();
+  },
+
+  async readBytes(snapshot, path, context) {
+    return bytesOf(await forgejoRaw(snapshot, path, context));
   },
 };
+
+function gitlabRaw(
+  snapshot: RepoSnapshot,
+  path: string,
+  context: RequestContext,
+): Promise<Response> {
+  const url = `${gitlabApi(snapshot.spec)}/repository/files/${encodeURIComponent(path)}/raw?ref=${snapshot.commit}`;
+  return forgeGet(url, context);
+}
+
+function forgejoRaw(
+  snapshot: RepoSnapshot,
+  path: string,
+  context: RequestContext,
+): Promise<Response> {
+  const url = `${forgejoApi(snapshot.spec)}/raw/${encodePath(path)}?ref=${snapshot.commit}`;
+  return forgeGet(url, context);
+}

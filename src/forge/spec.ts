@@ -198,3 +198,37 @@ export const forgejoApi = (spec: RepoSpec) =>
 export function isProofFile(path: string): boolean {
   return path.endsWith(".mm0") || path.endsWith(".auf");
 }
+
+/** The project manifest, at the opened folder's root: its plugins. */
+export const MANIFEST = "vienna.toml";
+
+/**
+ * Files a listing keeps: all but those under a dot (.git, .github, .env).
+ * Proof files are loaded; others wait to see whether a plugin declares
+ * their type (plugin.json `languages`).
+ */
+export function isListed(path: string): boolean {
+  return !path.split("/").some((part) => part.startsWith("."));
+}
+
+/**
+ * Split a listing into its proof files, the manifest at `prefix` (the
+ * opened folder, with its slash), if there is one, and the other files
+ * under the folder, which a plugin may declare a type for.
+ */
+export function withManifest<T extends { path: string }>(
+  entries: Iterable<T>,
+  prefix = "",
+): { files: T[]; manifest?: T; others: T[] } {
+  let manifest: T | undefined;
+  const files: T[] = [];
+  const others: T[] = [];
+  for (const entry of entries) {
+    if (entry.path === `${prefix}${MANIFEST}`) manifest = entry;
+    else if (!entry.path.startsWith(prefix) || !isListed(entry.path))
+      continue;
+    else if (isProofFile(entry.path)) files.push(entry);
+    else others.push(entry);
+  }
+  return manifest ? { files, manifest, others } : { files, others };
+}

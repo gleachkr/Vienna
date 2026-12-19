@@ -18,6 +18,8 @@
     "src/**/*.ts",
     "scripts/**/*.ts",
     "tests/**/*.ts",
-    "worker/**/*.ts"
+    "worker/**/*.ts",
+    "plugins/**/*.ts",
+    "packages/**/*.ts"
   ]
 }

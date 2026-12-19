@@ -206,6 +206,8 @@ export function rankSymbols<T extends Completion>(
 
 export function notationCompletion(
   getNotations: () => readonly Notation[],
+  /** Where other completions come from: the server's. */
+  server: CompletionSource = serverCompletionSource,
 ): CompletionSource {
   return async (context): Promise<CompletionResult | null> => {
     const backslash = context.matchBefore(BACKSLASH);
@@ -237,6 +239,6 @@ export function notationCompletion(
       if (!options.length) return null;
       return { from: operator.from, options, filter: false };
     }
-    return serverCompletionSource(context);
+    return server(context);
   };
 }

@@ -24,6 +24,7 @@ import { Firefox, firefoxBinary } from "./firefox";
 import type { Browser } from "./page";
 import { makeTemp, sweepProfiles } from "./profiles";
 import { type Context, scenarios } from "./scenarios";
+import { latexPlugin, repositoryFont, typstPlugin } from "./typst-plugin";
 
 const BROWSERS = {
   chromium: {
@@ -147,6 +148,61 @@ const commitRepo = await gitRepository(resolve(temp, "commit"));
 const emptyRepo = resolve(temp, "empty");
 await mkdir(emptyRepo, { recursive: true });
 await Bun.write(resolve(emptyRepo, "README.md"), "Nothing to prove yet.\n");
+// A repository whose vienna.toml names Vienna's citations plugin, at this
+// server's address: written once the server is up.
+const pluginRepo = resolve(temp, "plugins");
+await cp(resolve(import.meta.dir, "../fixtures/plugins"), pluginRepo, {
+  recursive: true,
+});
+// And one naming the Fitch plugin, over forallx: Calgary.
+const fitchRepo = resolve(temp, "fitch");
+await cp(resolve(import.meta.dir, "../fixtures/fitch"), fitchRepo, {
+  recursive: true,
+});
+// And one naming the Blueprint plugin, over the arithmetic demo.
+const blueprintRepo = resolve(temp, "blueprint");
+await cp(
+  resolve(import.meta.dir, "../../examples/arithmetic"),
+  blueprintRepo,
+  {
+    recursive: true,
+  },
+);
+// And one whose own plugin pins a WebAssembly module, served from the
+// repository itself.
+const wasmRepo = resolve(temp, "wasm");
+await cp(resolve(import.meta.dir, "../fixtures/wasm"), wasmRepo, {
+  recursive: true,
+});
+// And one whose own plugin declares a file type, `.note`.
+const typesRepo = resolve(temp, "types");
+await cp(resolve(import.meta.dir, "../fixtures/types"), typesRepo, {
+  recursive: true,
+});
+// And one with a paper in Typst, naming the Typst plugin, built into the
+// repository with its pinned resources beside it (plugin.json saying so):
+// fetched once into tests/e2e/.cache and checked, so runs stay offline.
+const typstRepo = resolve(temp, "typst");
+await cp(resolve(import.meta.dir, "../fixtures/typst"), typstRepo, {
+  recursive: true,
+});
+await typstPlugin(resolve(typstRepo, "plugin"));
+await repositoryFont(resolve(typstRepo, "fonts"));
+// And a file too large for Vienna to hand a plugin (over 25 MB): written
+// here, not kept in the fixture.
+await Bun.write(
+  resolve(typstRepo, "paper/huge.png"),
+  new Uint8Array(26 * 2 ** 20),
+);
+// And one with a paper in LaTeX, naming the LaTeX plugin, built the same way.
+const latexRepo = resolve(temp, "latex");
+await cp(resolve(import.meta.dir, "../fixtures/latex"), latexRepo, {
+  recursive: true,
+});
+await latexPlugin(resolve(latexRepo, "plugin"));
+// And the same, with the Typst plugin's Tinymist setting on.
+const tinymistRepo = resolve(temp, "tinymist");
+await cp(typstRepo, tinymistRepo, { recursive: true });
 const resetCommits = async () => {
   resetMirrorCommits();
   await gitRepository(commitRepo);
@@ -173,6 +229,14 @@ const server = await startServer({
       `git.example.org/fixture/secret.git=${gitFixture}`,
       `fixture/commit=${fixture("multi")}`,
       `fixture/empty=${emptyRepo}`,
+      `fixture/plugins=${pluginRepo}`,
+      `fixture/fitch=${fitchRepo}`,
+      `fixture/blueprint=${blueprintRepo}`,
+      `fixture/wasm=${wasmRepo}`,
+      `fixture/types=${typesRepo}`,
+      `fixture/typst=${typstRepo}`,
+      `fixture/tinymist=${tinymistRepo}`,
+      `fixture/latex=${latexRepo}`,
       `gitlab.com/fixture/commit=${fixture("multi")}`,
       `codeberg.org/fixture/commit=${fixture("multi")}`,
       `git.example.org/fixture/commit.git=${commitRepo}`,
@@ -191,6 +255,42 @@ const server = await startServer({
     : undefined,
 });
 const base = new URL(site ? SITE_BASE.slice(1) : "", server.url).href;
+/** The forge mirror, at the server's root in either mode (server.ts). */
+const forge = (path: string) =>
+  new URL(`/__vienna/forge/raw.githubusercontent.com/${path}`, server.url)
+    .href;
+await Bun.write(
+  resolve(pluginRepo, "vienna.toml"),
+  `[plugins.citations]\nurl = "${new URL("plugins/citations/", base).href}"\n`,
+);
+await Bun.write(
+  resolve(fitchRepo, "vienna.toml"),
+  `[plugins.fitch]\nurl = "${new URL("plugins/fitch/", base).href}"\n`,
+);
+await Bun.write(
+  resolve(wasmRepo, "vienna.toml"),
+  `[plugins.wasm]\nurl = "${forge("fixture/wasm/main/plugin/")}"\n`,
+);
+await Bun.write(
+  resolve(typesRepo, "vienna.toml"),
+  `[plugins.notes]\nurl = "${forge("fixture/types/main/plugin/")}"\n`,
+);
+await Bun.write(
+  resolve(typstRepo, "vienna.toml"),
+  `[plugins.typst]\nurl = "${forge("fixture/typst/main/plugin/")}"\n`,
+);
+await Bun.write(
+  resolve(latexRepo, "vienna.toml"),
+  `[plugins.latex]\nurl = "${forge("fixture/latex/main/plugin/")}"\n`,
+);
+await Bun.write(
+  resolve(tinymistRepo, "vienna.toml"),
+  `[plugins.typst]\nurl = "${forge("fixture/tinymist/main/plugin/")}"\nsettings = { tinymist = true }\n`,
+);
+await Bun.write(
+  resolve(blueprintRepo, "vienna.toml"),
+  `[plugins.blueprint]\nurl = "${new URL("plugins/blueprint/", base).href}"\n`,
+);
 
 let failures = 0;
 let runs = 0;

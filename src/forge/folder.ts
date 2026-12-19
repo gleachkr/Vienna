@@ -14,7 +14,7 @@ import { type FolderRecord, getFolder, putFolder } from "../store";
 import { ForgeError } from "./http";
 import type { RepoSnapshot, TreeFile } from "./readers";
 import type { Source } from "./source";
-import { isProofFile } from "./spec";
+import { isListed, isProofFile, MANIFEST, withManifest } from "./spec";
 
 /** Folders that never hold a project's own proofs. */
 const SKIP = new Set([
@@ -96,16 +96,33 @@ function copyFromInput(): Promise<string | null> {
   });
 }
 
-/** Copy the proof files from a folder's file list (webkitRelativePath). */
+/** Beyond proof files, the most a copy keeps of one file. */
+const COPY_LIMIT = 1_000_000;
+
+/**
+ * Copy a folder's file list (webkitRelativePath): its proof files and
+ * manifest, and its other text files up to COPY_LIMIT, which a plugin may
+ * declare a type for. There's no going back to the folder for them later.
+ */
 export async function copyFiles(list: File[]): Promise<string | null> {
   if (!list.length) return null;
   const name = list[0]?.webkitRelativePath.split("/")[0] || "folder";
   const files: Array<{ path: string; text: string }> = [];
+  const utf8 = new TextDecoder("utf-8", { fatal: true });
   for (const file of list) {
     const parts = file.webkitRelativePath.split("/").slice(1);
     const path = parts.join("/");
-    if (!isProofFile(path) || parts.slice(0, -1).some(skipped)) continue;
-    files.push({ path, text: await file.text() });
+    if (!isListed(path) || parts.slice(0, -1).some(skipped)) continue;
+    if (isProofFile(path) || parts.at(-1) === MANIFEST) {
+      files.push({ path, text: await file.text() });
+      continue;
+    }
+    if (file.size > COPY_LIMIT) continue;
+    try {
+      files.push({ path, text: utf8.decode(await file.arrayBuffer()) });
+    } catch {
+      // Not text.
+    }
   }
   const id = newId();
   await putFolder({ id, name, files, copiedAt: Date.now() });
@@ -125,20 +142,26 @@ export async function blobSha(text: string): Promise<string> {
   ).join("");
 }
 
+/**
+ * A folder's proof files and manifest, read into `out`; its other files'
+ * paths into `others`, read only if a plugin declares their type.
+ */
 async function walk(
   dir: DirectoryHandle,
   prefix: string,
   out: Map<string, string>,
+  others: string[],
 ): Promise<void> {
   for await (const entry of dir.values()) {
+    const path = prefix + entry.name;
     if (entry.kind === "directory") {
-      if (!skipped(entry.name)) {
-        await walk(entry as DirectoryHandle, `${prefix}${entry.name}/`, out);
-      }
-    } else if (isProofFile(entry.name)) {
+      if (!skipped(entry.name) && isListed(path))
+        await walk(entry as DirectoryHandle, `${path}/`, out, others);
+    } else if (!isListed(path)) continue;
+    else if (isProofFile(path) || entry.name === MANIFEST) {
       const file = await (entry as FileSystemFileHandle).getFile();
-      out.set(prefix + entry.name, await file.text());
-    }
+      out.set(path, await file.text());
+    } else others.push(path);
   }
 }
 
@@ -190,13 +213,30 @@ async function readFile(
   root: FileSystemDirectoryHandle,
   path: string,
 ): Promise<string | null> {
+  return (await fileAt(root, path))?.text() ?? null;
+}
+
+/** A file's bytes now, or null if it isn't there. */
+async function readFileBytes(
+  root: FileSystemDirectoryHandle,
+  path: string,
+): Promise<Uint8Array | null> {
+  const file = await fileAt(root, path);
+  return file ? new Uint8Array(await file.arrayBuffer()) : null;
+}
+
+/** A file in the folder now, or null if it isn't there. */
+async function fileAt(
+  root: FileSystemDirectoryHandle,
+  path: string,
+): Promise<File | null> {
   const parts = path.split("/");
   try {
     let dir = root;
     for (const part of parts.slice(0, -1))
       dir = await dir.getDirectoryHandle(part);
     const handle = await dir.getFileHandle(parts[parts.length - 1] as string);
-    return await (await handle.getFile()).text();
+    return await handle.getFile();
   } catch (error) {
     // Gone, or a folder in its place.
     const name = (error as DOMException).name;
@@ -263,33 +303,55 @@ function sourceOf(record: FolderRecord): Source {
     cacheable: false,
     async load() {
       texts = new Map();
+      const unread: string[] = [];
       let ref = "copy";
       if (handle) {
-        await walk(handle, "", texts);
+        await walk(handle, "", texts, unread);
         ref = (await gitBranch(handle)) ?? "folder";
       } else {
         for (const file of record.files ?? [])
           texts.set(file.path, file.text);
       }
-      const files: TreeFile[] = [];
+      const listed: TreeFile[] = [];
       for (const [path, text] of texts) {
-        files.push({ path, sha: await blobSha(text) });
+        listed.push({ path, sha: await blobSha(text) });
       }
+      const { files, manifest, others } = withManifest(listed);
       files.sort((a, b) => a.path.localeCompare(b.path));
+      // Unread, so with no id yet: a folder's aren't cached by it.
+      for (const path of unread) others.push({ path, sha: "" });
+      others.sort((a, b) => a.path.localeCompare(b.path));
       const snapshot: RepoSnapshot = {
         spec: { host: "", owner: "", repo: record.name },
         ref,
         commit: "",
         files,
+        others,
         truncated: false,
         fetchedAt: record.copiedAt ?? Date.now(),
+        ...(manifest ? { manifest } : {}),
       };
       return { snapshot };
     },
     async read(_snapshot, file) {
-      const text = texts.get(file.path);
+      // Another file, of a type a plugin declares: read when wanted.
+      const text =
+        texts.get(file.path) ??
+        (handle
+          ? ((await readFile(handle, file.path)) ?? undefined)
+          : undefined);
       if (text === undefined) throw new ForgeError(`${file.path} is gone.`);
       return text;
+    },
+    async readBytes(_snapshot, file) {
+      // Without the folder itself (a copy), only the texts copied.
+      const bytes = handle
+        ? await readFileBytes(handle, file.path)
+        : texts.has(file.path)
+          ? new TextEncoder().encode(texts.get(file.path))
+          : null;
+      if (!bytes) throw new ForgeError(`${file.path} is gone.`);
+      return bytes;
     },
   };
   if (handle) {

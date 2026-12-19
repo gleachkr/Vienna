@@ -1,0 +1,32 @@
+mp
+----
+l1: $ (ph → ps) ; ph ⊢ ph → ps $ by AS []
+l2: $ (ph → ps) ; ph ⊢ ph $ by AS []
+l3: $ (ph → ps) ; ph ⊢ ps $ by imp_elim [l1, l2]
+
+kcomb
+-----
+l1: $ ph ⊢ ph $ by AS []
+l2: $ ph ; ps ⊢ ps $ by AS []
+l3: $ ph ; ps ⊢ ph $ by reit [l1]
+l4: $ ph ⊢ ps → ph $ by imp_intro [l3]
+l5: $ _ ⊢ ph → (ps → ph) $ by imp_intro [l4]
+
+orcomm
+------
+l1: $ ph ∨ ps ⊢ ph ∨ ps $ by AS []
+l2: $ ph ∨ ps ; ph ⊢ ph $ by AS []
+l3: $ ph ∨ ps ; ph ⊢ ps ∨ ph $ by or_intro_r [l2]
+l4: $ ph ∨ ps ; ps ⊢ ps $ by AS []
+l5: $ ph ∨ ps ; ps ⊢ ps ∨ ph $ by or_intro_l [l4]
+l6: $ ph ∨ ps ⊢ ps ∨ ph $ by or_elim [l1, l3, l5]
+
+exelim
+------
+l1: $ ∃ x (F x) ; ∀ x (F x → G x) ⊢ ∃ x (F x) $ by AS []
+l2: $ ∃ x (F x) ; ∀ x (F x → G x) ⊢ ∀ x (F x → G x) $ by AS []
+l3: $ ∃ x (F x) ; ∀ x (F x → G x) ; F a ⊢ F a $ by AS []
+l4: $ ∃ x (F x) ; ∀ x (F x → G x) ; F a ⊢ F a → G a $ by all_elim [l2]
+l5: $ ∃ x (F x) ; ∀ x (F x → G x) ; F a ⊢ G a $ by imp_elim [l4, l3]
+l6: $ ∃ x (F x) ; ∀ x (F x → G x) ; F a ⊢ ∃ x (G x) $ by ex_intro [l5]
+l7: $ ∃ x (F x) ; ∀ x (F x → G x) ⊢ ∃ x (G x) $ by ex_elim [l1, l6]

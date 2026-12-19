@@ -1,0 +1,4 @@
+[install]
+# Every package at the top of node_modules, as before workspaces (Bun
+# isolates a workspace project's otherwise).
+linker = "hoisted"

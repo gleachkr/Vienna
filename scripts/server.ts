@@ -1,5 +1,6 @@
 // The development server, also used by the end-to-end tests. Bun bundles
 // index.html on request; the language server's files come from .vendor/;
+// Vienna's own plugins are built on request under /plugins/;
 // with mirrors configured, /__vienna/forge/ stands in for forges (see
 // mirror.ts); and /__vienna/proxy/ runs Vienna's proxy (worker/) locally.
 // The app learns about both from __vienna/config.json beside the page.
@@ -12,6 +13,7 @@ import { join, normalize } from "node:path";
 import index from "../index.html";
 import proxy from "../worker/index";
 import { type Mirrors, serveMirror } from "./mirror";
+import { servePlugin } from "./plugins";
 import { copyVendor } from "./vendor";
 
 export interface ServerOptions {
@@ -52,6 +54,10 @@ export async function startServer(options: ServerOptions) {
           const file = Bun.file(join(site.dir, path));
           if (await file.exists()) return new Response(file);
         }
+      }
+      if (!site && pathname.startsWith("/plugins/")) {
+        const plugin = await servePlugin(pathname);
+        if (plugin) return plugin;
       }
       if (!site && pathname.startsWith("/vendor/")) {
         const file = Bun.file(`.vendor${pathname}`);

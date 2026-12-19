@@ -163,6 +163,7 @@ const KEYS: Record<string, string> = {
   F12: "",
   ArrowDown: "",
   ArrowUp: "",
+  ArrowLeft: "",
   End: "",
   Home: "\uE011",
   Backspace: "",
@@ -231,6 +232,29 @@ class FirefoxPage extends Page {
       throw new Error(result.exceptionDetails?.text ?? "evaluation failed");
     }
     return JSON.parse(String(result.result?.value ?? "null")) as T;
+  }
+
+  protected async evaluateInFrames<T>(expression: string): Promise<T[]> {
+    const { contexts } = await this.connection.send<{
+      contexts: Array<{ children?: Array<{ context: string }> }>;
+    }>("browsingContext.getTree", { root: this.context, maxDepth: 1 });
+    const out: T[] = [];
+    for (const child of contexts[0]?.children ?? []) {
+      const result = await this.connection.send<{
+        type: string;
+        result?: RemoteValue;
+        exceptionDetails?: { text?: string };
+      }>("script.evaluate", {
+        expression: `(async () => JSON.stringify(await (${expression})) ?? "null")()`,
+        target: { context: child.context, sandbox: "e2e" },
+        awaitPromise: true,
+        resultOwnership: "none",
+      });
+      if (result.type === "exception")
+        throw new Error(result.exceptionDetails?.text ?? "evaluation failed");
+      out.push(JSON.parse(String(result.result?.value ?? "null")) as T);
+    }
+    return out;
   }
 
   private keys(actions: Array<{ type: string; value: string }>) {

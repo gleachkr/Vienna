@@ -56,7 +56,8 @@ export function routeOf(hash: string): Route | null {
   const at = text.lastIndexOf("/-/");
   if (at > 0) {
     const file = decode(text.slice(at + 3));
-    if (/\.(mm0|auf)$/.test(file))
+    // A file: a theory or proof, or one of a type a plugin declares.
+    if (/\.[a-z0-9]+$/i.test(file))
       return { repo: decode(text.slice(0, at)), file };
   }
   return { repo: decode(text) };

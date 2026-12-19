@@ -1,7 +1,11 @@
 {
   "name": "vienna",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
   "type": "module",
   "scripts": {
     "dev": "bun scripts/dev.ts",
@@ -29,11 +33,21 @@
     "@fontsource/juliamono": "5.2.2",
     "@lezer/highlight": "^1.2.5",
     "buffer": "6.0.3",
-    "isomorphic-git": "1.44.19"
+    "isomorphic-git": "1.44.19",
+    "smol-toml": "1.9.1"
   },
   "devDependencies": {
+    "@aufbau/syntax": "0.0.7-canary.20261219T165924Z.38.gffad252a6cdf",
+    "@aufbau/vienna-plugin": "workspace:*",
     "@biomejs/biome": "2.5.2",
+    "@myriaddreamin/typst-ts-renderer": "0.7.0",
+    "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "elkjs": "0.9.3",
+    "glyphtex-engine": "0.1.7",
+    "pdfjs-dist": "6.5.438",
+    "shiki-tinymist": "0.1.0",
+    "typescript": "^7.0.2",
+    "vscode-languageserver-protocol": "3.18.7"
   }
 }

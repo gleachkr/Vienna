@@ -1,0 +1,18 @@
+{
+  "name": "@aufbau/vienna-plugin",
+  "version": "0.0.0",
+  "description": "Writing a plugin for Vienna: its plugin.json, the globals and messages Vienna gives it, and a reference builder",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./build": "./src/build.ts"
+  },
+  "bin": {
+    "vienna-plugin": "./src/cli.ts"
+  },
+  "dependencies": {
+    "vscode-languageserver-protocol": "^3.17.5"
+  },
+  "files": ["src", "README.md", "LICENSE"]
+}

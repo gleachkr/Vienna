@@ -257,6 +257,22 @@ describe("the GitHub reader", () => {
     expect(calls[1]).toContain("/git/blobs/3 (signed in)");
   });
 
+  test("reads a file's bytes as they are, by the same ways", async () => {
+    const snapshot = await github.snapshot(
+      gh({ owner: "o", repo: "r", path: "spec" }),
+      context(fakeFetch(routes)),
+    );
+    const bytes = await github.readBytes(
+      snapshot,
+      "spec/a.auf",
+      context(fakeFetch(routes)),
+    );
+    expect(new TextDecoder().decode(bytes)).toBe("raw text");
+    // Sizes kept from the listing: a file too large for a plugin is
+    // refused before it's fetched.
+    expect(snapshot.files.find((f) => f.path === "spec/a.auf")?.size).toBe(7);
+  });
+
   test("explains a missing repository, and suggests signing in", async () => {
     const missing = github.snapshot(
       gh({ owner: "o", repo: "x" }),
@@ -339,6 +355,9 @@ describe("the GitLab reader", () => {
     expect(await gitlab.read(snapshot, "spec/a.auf", context(fetch))).toBe(
       "text",
     );
+    expect([
+      ...(await gitlab.readBytes(snapshot, "spec/a.auf", context(fetch))),
+    ]).toEqual([...new TextEncoder().encode("text")]);
   });
 });
 

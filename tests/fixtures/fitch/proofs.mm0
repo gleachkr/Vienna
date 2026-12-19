@@ -1,0 +1,12 @@
+-- Theorems for the Fitch plugin's tests, in forallx: Calgary (copied from
+-- Aufbau-Server's theories, imports made relative), whose rules declare the
+-- Fitch roles: turnstile, context-join, assumption, sentence.
+import "names.mm0";
+import "language.mm0";
+import "letters.mm0";
+import "rules.mm0";
+
+theorem mp (ph ps: wff): $ (ph → ps) ; ph ⊢ ps $;
+theorem kcomb (ph ps: wff): $ _ ⊢ ph → (ps → ph) $;
+theorem orcomm (ph ps: wff): $ ph ∨ ps ⊢ ps ∨ ph $;
+theorem exelim {x: var}: $ ∃ x (F x) ; ∀ x (F x → G x) ⊢ ∃ x (G x) $;

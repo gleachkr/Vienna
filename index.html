@@ -68,7 +68,22 @@
           <div id="editor" class="editor"></div>
           <p id="notice" class="notice" hidden></p>
         </div>
+        <aside id="plugin-panel" class="plugin-panel" aria-label="Plugin panel" hidden>
+          <header>
+            <span class="panel-title"></span>
+            <button type="button" class="link" data-action="close-panel">Close</button>
+          </header>
+          <div class="plugin-panel-body"></div>
+        </aside>
       </div>
+      <section id="plugin-view" class="plugin-view" aria-label="Plugin view" hidden>
+        <header>
+          <span class="view-title"></span>
+          <button type="button" class="view-control" data-action="split-view" aria-pressed="false" aria-label="Side by side" title="Side by side"><span class="split-icon" aria-hidden="true"></span></button>
+          <button type="button" class="view-control" data-action="leave-view" aria-label="Back to the editor" title="Back to the editor (Esc)"><span class="close-icon" aria-hidden="true"></span></button>
+        </header>
+        <div class="plugin-view-body"></div>
+      </section>
       <footer id="status" class="status" aria-live="polite"></footer>
     </div>
 
