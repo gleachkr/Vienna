@@ -536,8 +536,16 @@ function openMenu(
   };
   const plugin = LSPPlugin.get(view);
   const anchorBottom = () => {
+    // Below the preview, if there's one; else below the anchor's line. A
+    // preview that replaced the line took the bulb with it, and the bulb
+    // drawn when it went is another: that one, not the one taken out
+    // (which measures 0, putting the menu at the top of the screen).
     const preview = view.dom.querySelector(".cm-vienna-preview");
-    return (preview ?? anchor).getBoundingClientRect().bottom;
+    if (preview) return preview.getBoundingClientRect().bottom;
+    const at = anchor.isConnected
+      ? anchor
+      : view.dom.querySelector(".cm-vienna-bulb");
+    return at ? lineBottom(at) : top;
   };
   const showPreview = (action: lsp.CodeAction | undefined) => {
     const previews =
@@ -571,10 +579,11 @@ function openMenu(
   };
   // Measured before the first preview, which may replace the anchor's line.
   const rect = anchor.getBoundingClientRect();
+  const top = lineBottom(anchor);
   render();
 
   document.body.appendChild(menu);
-  menu.style.top = `${rect.bottom + 4}px`;
+  menu.style.top = `${top + 4}px`;
   menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
   // Keep the menu's width as the list narrows, so it doesn't jump about.
   menu.style.width = `${menu.offsetWidth}px`;
@@ -696,6 +705,16 @@ function applyAction(view: EditorView, action: lsp.CodeAction): void {
       view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
     }
   }
+}
+
+/**
+ * The bottom of the line an element (the bulb) is in, or of the element
+ * itself outside one: the menu goes below the line, as below a preview of
+ * it, not below the bulb, which is shorter than its line.
+ */
+function lineBottom(element: Element): number {
+  return (element.closest(".cm-line") ?? element).getBoundingClientRect()
+    .bottom;
 }
 
 function openAtCursor(view: EditorView): boolean {

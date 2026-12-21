@@ -1779,6 +1779,47 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    // The suggestions menu stays below its line as each is highlighted:
+    // after previews that replace the line (and its bulb), and with one
+    // that has no preview (Vienna's Fill in), which once put it at the
+    // top of the screen.
+    name: "menu-after-preview",
+    async run(context) {
+      await open(context, "eq.auf", "fixture/unknowns");
+      const { page } = context;
+      await page.caret("?c", 1);
+      await page.press("Enter", "alt");
+      await page.waitFor(
+        "[...document.querySelectorAll('.vienna-menu button')].some(b => b.textContent === 'Fill in the fixed unknowns')",
+        "Aufbau's fill, with a preview",
+      );
+      const titles = await page.eval<string[]>(
+        "[...document.querySelectorAll('.vienna-menu button')].map(b => b.textContent)",
+      );
+      const fill = titles.indexOf("Fill in ?c");
+      expect(
+        fill > titles.indexOf("Fill in the fixed unknowns"),
+        `Vienna's Fill in after Aufbau's: ${titles.join(", ")}`,
+      );
+      const below =
+        "document.querySelector('.vienna-menu').getBoundingClientRect().top >= document.querySelector('.cm-activeLine, .cm-vienna-preview').getBoundingClientRect().bottom";
+      const menuTop =
+        "document.querySelector('.vienna-menu').getBoundingClientRect().top";
+      const opened = await page.eval<number>(menuTop);
+      for (let i = 0; i <= fill; i++) {
+        if (i) await page.press("ArrowDown");
+        await page.waitFor(below, `the menu below its line, at ${titles[i]}`);
+      }
+      // Typed until nothing matches: no preview, and where it opened (below
+      // the line, not the bulb, a little shorter).
+      await page.type("zzz");
+      await page.waitFor(
+        `document.querySelector('.vienna-menu-none') && ${menuTop} === ${opened}`,
+        "the menu where it opened, with nothing matching",
+      );
+    },
+  },
+  {
     // Alt-Shift-Enter closes every open goal in the proof that one rule
     // closes, as `exact?` finds it there, without the editor ever showing
     // `exact?`; the goal out of reach stays, and so does the line with a

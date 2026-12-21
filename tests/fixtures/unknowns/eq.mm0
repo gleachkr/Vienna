@@ -12,3 +12,4 @@ axiom trans (a b c: nat): $ a = b $ > $ b = c $ > $ a = c $;
 theorem one: $ s 0 = s 0 $;
 theorem zero: $ 0 = 0 $;
 theorem once: $ s 0 = s 0 $;
+theorem fixed: $ 0 = 0 $;

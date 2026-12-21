@@ -13,3 +13,7 @@ l3: $ 0 = 0 $ by trans [l1, l2]
 once
 ----
 l1: $ ?b = s 0 $ by ?
+
+fixed
+-----
+l1: $ 0 = ?c $ by refl
