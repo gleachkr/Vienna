@@ -18,6 +18,7 @@ import {
 import { LSPPlugin, serverCompletionSource } from "@codemirror/lsp-client";
 import { EditorView } from "@codemirror/view";
 import type * as lsp from "vscode-languageserver-protocol";
+import { i18n } from "../i18n";
 import { isUnicode, type Notation } from "../notation";
 import { score } from "../ui/match";
 import { UNICODE_SYMBOLS } from "../unicode";
@@ -36,8 +37,22 @@ function inFormula(context: CompletionContext): boolean {
 }
 
 // Sections sort by rank, not name: the project's notation comes first.
-const PROJECT_SECTION = { name: "This project", rank: 0 };
-const SYMBOLS_SECTION = { name: "Symbols", rank: 1 };
+const projectSection = () => ({
+  name: i18n.t(
+    "This project",
+    {},
+    { comment: "Heading in the symbol list: the project's own notation." },
+  ),
+  rank: 0,
+});
+const symbolsSection = () => ({
+  name: i18n.t(
+    "Symbols",
+    {},
+    { comment: "Heading in the symbol list: the general table of symbols." },
+  ),
+  rank: 1,
+});
 
 /**
  * A completion with a third column: what it is (`Greek`, `infixr imp`),
@@ -100,6 +115,8 @@ export function backslashOptions(
 ): NotedCompletion[] {
   const options: NotedCompletion[] = [];
   const seen = new Set<string>();
+  const project = projectSection();
+  const symbols = symbolsSection();
   // The project's own Unicode notation first. Its ASCII spellings are
   // easier typed directly, so they aren't offered here.
   for (const n of notations) {
@@ -113,7 +130,7 @@ export function backslashOptions(
       note: `${n.kind} ${n.term}`,
       apply: n.token,
       boost: 1,
-      section: PROJECT_SECTION,
+      section: project,
     });
   }
   for (const s of UNICODE_SYMBOLS) {
@@ -124,7 +141,7 @@ export function backslashOptions(
         detail: `\\${name}`,
         note: s.group,
         apply: s.symbol,
-        section: SYMBOLS_SECTION,
+        section: symbols,
       });
     }
   }

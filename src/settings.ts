@@ -1,9 +1,20 @@
 // Settings: per-browser preferences kept in localStorage. Each setting is
 // declared once in SETTINGS, which the settings dialog renders from, so a new
-// setting is one entry here plus whatever reacts to it.
+// setting is one entry here plus whatever reacts to it. Its words are
+// getters, translated when read: SETTINGS is made before the catalog is in.
+
+import { i18n } from "./i18n";
+import {
+  LOCALE_NAMES,
+  PSEUDO_LOCALE,
+  SELECTABLE_LOCALES,
+  type SupportedLocale,
+} from "./i18n/locales";
 
 export interface Settings {
   theme: "system" | "light" | "dark";
+  /** A language, or "browser": the browser's (i18n/locales.ts). */
+  language: "browser" | SupportedLocale;
 }
 
 export interface ChoiceSetting<K extends keyof Settings> {
@@ -12,22 +23,77 @@ export interface ChoiceSetting<K extends keyof Settings> {
   label: string;
   description?: string;
   choices: ReadonlyArray<{ value: Settings[K]; label: string }>;
+  /** Values kept though not offered. */
+  unlisted?: ReadonlyArray<Settings[K]>;
 }
 
 export const SETTINGS: ReadonlyArray<ChoiceSetting<keyof Settings>> = [
   {
     key: "theme",
-    section: "Appearance",
-    label: "Theme",
+    get section() {
+      return i18n.t("Appearance", {}, { comment: "A settings section." });
+    },
+    get label() {
+      return i18n.t("Theme", {}, { comment: "The colour theme setting." });
+    },
     choices: [
-      { value: "system", label: "System" },
-      { value: "light", label: "Light" },
-      { value: "dark", label: "Dark" },
+      {
+        value: "system",
+        get label() {
+          return i18n.t(
+            "System",
+            {},
+            { comment: "Theme choice: follow the operating system's." },
+          );
+        },
+      },
+      {
+        value: "light",
+        get label() {
+          return i18n.t("Light", {}, { comment: "Theme choice." });
+        },
+      },
+      {
+        value: "dark",
+        get label() {
+          return i18n.t("Dark", {}, { comment: "Theme choice." });
+        },
+      },
     ],
+  },
+  {
+    key: "language",
+    get section() {
+      return i18n.t("Language", {}, { comment: "A settings section." });
+    },
+    get label() {
+      return i18n.t("Vienna's language");
+    },
+    get description() {
+      return i18n.t("Changing it reloads Vienna.");
+    },
+    choices: [
+      {
+        value: "browser",
+        get label() {
+          return i18n.t(
+            "Match my browser",
+            {},
+            { comment: "Language choice: the browser's language." },
+          );
+        },
+      },
+      // Each named in itself, untranslated.
+      ...SELECTABLE_LOCALES.map((value) => ({
+        value,
+        label: LOCALE_NAMES[value],
+      })),
+    ],
+    unlisted: [PSEUDO_LOCALE],
   },
 ];
 
-const DEFAULTS: Settings = { theme: "system" };
+const DEFAULTS: Settings = { theme: "system", language: "browser" };
 const STORAGE_KEY = "vienna:settings";
 
 /** Keep only values a setting actually allows. */
@@ -37,7 +103,10 @@ export function sanitize(raw: unknown): Settings {
   const record = raw as Record<string, unknown>;
   for (const setting of SETTINGS) {
     const value = record[setting.key];
-    if (setting.choices.some((choice) => choice.value === value)) {
+    if (
+      setting.choices.some((choice) => choice.value === value) ||
+      setting.unlisted?.includes(value as never)
+    ) {
       (result as unknown as Record<string, unknown>)[setting.key] = value;
     }
   }

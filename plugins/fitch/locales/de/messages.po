@@ -1,0 +1,117 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-20 09:14-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: de\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#. token: what a Fitch proof line cites, as written; lines are numbers (3), ranges two (2-5).
+#: plugins/fitch/fitch-text.ts
+msgid "\"{token}\" isn't a line or a range of lines."
+msgstr "\"{token}\" ist weder eine Zeile noch ein Zeilenbereich."
+
+#. range: lines of a Fitch proof cited, as 2-5.
+#: plugins/fitch/fitch-text.ts
+msgid "{range} is inside a subproof that has closed."
+msgstr "{range} liegt in einem bereits geschlossenen Teilbeweis."
+
+#. range: lines of a Fitch proof cited, as 2-5.
+#: plugins/fitch/fitch-text.ts
+msgid "{range} isn't a subproof: a range runs from a subproof's first line to its last, once it has closed."
+msgstr "{range} ist kein Teilbeweis: Ein Bereich reicht von der ersten bis zur letzten Zeile eines Teilbeweises, sobald dieser geschlossen ist."
+
+#. rule: a rule's name (∨E); step: the line number cited.
+#: plugins/fitch/fitch-text.ts
+msgid "{rule} wants a subproof here: cite it as a range, from its assumption to its last line ({step} alone is one line)."
+msgstr "{rule} verlangt hier einen Teilbeweis: Zitieren Sie ihn als Bereich, von seiner Annahme bis zu seiner letzten Zeile ({step} allein ist eine Zeile)."
+
+#. token: a line number, or a range (2-5), a Fitch proof line cites.
+#: plugins/fitch/fitch-text.ts
+msgid "{token} isn't an earlier line."
+msgstr "{token} ist keine frühere Zeile."
+
+#. plugin.json: a panel's title.
+#. plugin.json: the plugin's name.
+#: plugins/fitch/plugin.json
+msgid "Fitch"
+msgstr "Fitch"
+
+#. The panel's editor, for assistive technology.
+#: plugins/fitch/panel.ts
+msgid "Fitch proof"
+msgstr "Fitch-Beweis"
+
+#. A step of a Fitch proof; reference: what it cites, as written in the proof (#1).
+#: plugins/fitch/reverse.ts
+msgid "Line {number} cites {reference}, which a Fitch proof can't."
+msgstr "Zeile {number} zitiert {reference}, was ein Fitch-Beweis nicht kann."
+
+#. A step of a Fitch proof; problem: what's wrong with it.
+#: plugins/fitch/reverse.ts
+msgid "Line {number} doesn't read: {problem}"
+msgstr "Zeile {number} ist nicht lesbar: {problem}"
+
+#: plugins/fitch/fitch-text.ts
+msgid "Line {step} is inside a subproof that has closed."
+msgstr "Zeile {step} liegt in einem bereits geschlossenen Teilbeweis."
+
+#. “:rule” is Fitch proof syntax: a colon, then the rule's name (keep it as is).
+#: plugins/fitch/fitch-text.ts
+msgid "No justification: write `:rule` after the formula."
+msgstr "Keine Begründung: Schreiben Sie `:rule` hinter die Formel."
+
+#. A Fitch proof line: formula :rule lines.
+#: plugins/fitch/fitch-text.ts
+msgid "No rule after the colon."
+msgstr "Keine Regel nach dem Doppelpunkt."
+
+#. name: the theory's file name (logic.mm0).
+#: plugins/fitch/worker.ts
+msgid "No theory for this file: {name} isn't in the project."
+msgstr "Keine Theorie für diese Datei: {name} ist nicht im Projekt."
+
+#: plugins/fitch/worker.ts
+msgid "No theory."
+msgstr "Keine Theorie."
+
+#: plugins/fitch/panel.ts
+#: plugins/fitch/worker.ts
+msgid "Put the caret in a proof."
+msgstr "Setzen Sie den Cursor in einen Beweis."
+
+#. A proof in the panel; reason: why it can't be edited.
+#: plugins/fitch/panel.ts
+msgid "Shown, not for editing here. {reason}"
+msgstr "Nur angezeigt, hier nicht bearbeitbar. {reason}"
+
+#. A proof line's statement, its math.
+#: plugins/fitch/fitch.ts
+msgid "The statement can't be read."
+msgstr "Die Aussage kann nicht gelesen werden."
+
+#. A proof line's statement, its math: not of the form Γ ⊢ φ.
+#: plugins/fitch/fitch.ts
+msgid "The statement isn't a sequent."
+msgstr "Die Aussage ist keine Sequenz."
+
+#: plugins/fitch/fitch-text.ts
+msgid "This line's indentation matches no subproof it could close back to."
+msgstr "Die Einrückung dieser Zeile passt zu keinem Teilbeweis, zu dem sie durch Schließen zurückkehren könnte."
+
+#. reason: what went wrong, in English.
+#: plugins/fitch/worker.ts
+msgid "This proof couldn't be read: {reason}"
+msgstr "Dieser Beweis konnte nicht gelesen werden: {reason}"
+
+#. @syntax role is the theory's own syntax (code); roles: the roles missing, as written in code (turnstile, context-join).
+#: plugins/fitch/worker.ts
+msgid "This theory doesn't say how to read a Fitch proof: it has no @syntax role {roles}."
+msgstr "Diese Theorie legt nicht fest, wie ein Fitch-Beweis zu lesen ist: Ihr fehlt @syntax role {roles}."

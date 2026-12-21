@@ -6,7 +6,8 @@
 // the compiler's memory past 1.5 GB, which WebAssembly never gives back,
 // and starting again costs well under a second.
 
-import { fileName, plural } from "../text";
+import { i18n } from "../i18n";
+import { fileName, tenths } from "../text";
 import { KERNEL_VENDOR_PATH } from "./vendor-path";
 
 export interface KernelDiagnostic {
@@ -67,15 +68,34 @@ export function kernelTarget(
 
 const seconds = (ms: number) =>
   ms < 100
-    ? `${Math.max(1, Math.round(ms))} ms`
-    : `${(ms / 1000).toFixed(1)} s`;
+    ? i18n.t(
+        "{time} ms",
+        { time: Math.max(1, Math.round(ms)) },
+        { comment: "Milliseconds." },
+      )
+    : i18n.t(
+        "{time} s",
+        { time: tenths(ms / 1000) },
+        { comment: "Seconds." },
+      );
 
 const size = (bytes: number) =>
   bytes < 1024
-    ? `${bytes} bytes`
+    ? i18n.t("{count, plural, one {{size} byte} other {{size} bytes}}", {
+        count: bytes,
+        size: bytes,
+      })
     : bytes < 1024 * 1024
-      ? `${Math.round(bytes / 1024)} KB`
-      : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+      ? i18n.t(
+          "{size} KB",
+          { size: Math.round(bytes / 1024) },
+          { comment: "Kilobytes." },
+        )
+      : i18n.t(
+          "{size} MB",
+          { size: tenths(bytes / 1024 / 1024) },
+          { comment: "Megabytes." },
+        );
 
 /** One line saying how a kernel check of `root` went. */
 export function describe(root: string, result: KernelResult): string {
@@ -85,21 +105,59 @@ export function describe(root: string, result: KernelResult): string {
     const errors = result.diagnostics.filter(
       (d) => d.severity === "error" && d.error !== "OpenGoal",
     );
-    const counts = [
-      errors.length ? plural(errors.length, "error") : "",
-      goals.length ? plural(goals.length, "open goal") : "",
-    ].filter(Boolean);
+    const failed =
+      errors.length && goals.length
+        ? i18n.t(
+            "{theory} didn't compile ({errors, plural, one {# error} other {# errors}}, {goals, plural, one {# open goal} other {# open goals}})",
+            { theory, errors: errors.length, goals: goals.length },
+          )
+        : errors.length
+          ? i18n.t(
+              "{theory} didn't compile ({errors, plural, one {# error} other {# errors}})",
+              { theory, errors: errors.length },
+            )
+          : goals.length
+            ? i18n.t(
+                "{theory} didn't compile ({goals, plural, one {# open goal} other {# open goals}})",
+                { theory, goals: goals.length },
+              )
+            : i18n.t("{theory} didn't compile", { theory });
     // Open goals need no example: the count says it all.
     const first =
       errors[0] ?? result.diagnostics.find((d) => d.error !== "OpenGoal");
     const where = first?.file ? `${fileName(first.file)}: ` : "";
     const what = first?.message?.split("\n")[0] ?? "";
-    return `${theory} didn't compile${counts.length ? ` (${counts.join(", ")})` : ""}${what ? `. First: ${where}${what}` : ""}`;
+    return what
+      ? i18n.t(
+          "{failed}. First: {problem}",
+          { failed, problem: `${where}${what}` },
+          {
+            comment:
+              "{failed} says a theory didn't compile; {problem} is the first error, from the checker.",
+          },
+        )
+      : failed;
   }
   const { verdict } = result;
   if (!verdict.ok)
-    return `The kernel rejected ${theory}: ${verdict.message} (${verdict.phase})`;
-  return `The kernel verified ${theory}: ${size(result.mmb.length)}, compiled in ${seconds(result.compileMs)}, checked in ${seconds(verdict.ms)}`;
+    return i18n.t(
+      "The kernel rejected {theory}: {reason} ({phase})",
+      { theory, reason: verdict.message, phase: verdict.phase },
+      { comment: "{reason} and {phase} are the kernel's own words." },
+    );
+  return i18n.t(
+    "The kernel verified {theory}: {size}, compiled in {compile}, checked in {check}",
+    {
+      theory,
+      size: size(result.mmb.length),
+      compile: seconds(result.compileMs),
+      check: seconds(verdict.ms),
+    },
+    {
+      comment:
+        "{size} is the compiled file's size; {compile} and {check} are times.",
+    },
+  );
 }
 
 type Pending = {
@@ -149,10 +207,10 @@ export class Kernel {
       this.stop();
     };
     worker.addEventListener("error", (event) =>
-      fail(new Error(event.message || "The kernel failed to start.")),
+      fail(new Error(event.message || i18n.t("The kernel failed to start."))),
     );
     worker.addEventListener("messageerror", () =>
-      fail(new Error("The kernel's answer couldn't be read.")),
+      fail(new Error(i18n.t("The kernel's answer couldn't be read."))),
     );
     this.worker = worker;
     return worker;

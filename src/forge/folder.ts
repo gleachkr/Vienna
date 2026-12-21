@@ -10,6 +10,7 @@
 // stay in the browser as they do for repositories; "Download this file"
 // takes one back out.
 
+import { i18n } from "../i18n";
 import { type FolderRecord, getFolder, putFolder } from "../store";
 import { ForgeError } from "./http";
 import type { RepoSnapshot, TreeFile } from "./readers";
@@ -200,7 +201,10 @@ async function writeFile(
       () => true,
       () => false,
     );
-    if (exists) throw new Error(`the folder already has a file ${path}`);
+    if (exists)
+      throw new Error(
+        i18n.t("the folder already has a file {path}", { path }),
+      );
   }
   const file = await dir.getFileHandle(name, { create: true });
   const stream = await file.createWritable();
@@ -263,7 +267,11 @@ export class NeedsPermission extends Error {
     readonly folder: string,
     readonly grant: () => Promise<boolean>,
   ) {
-    super(`Vienna needs your permission to open ${folder} again.`);
+    super(
+      i18n.t("Vienna needs your permission to open {folder} again.", {
+        folder,
+      }),
+    );
   }
 }
 
@@ -271,7 +279,9 @@ export async function folderSource(id: string): Promise<Source> {
   const record = await getFolder(id);
   if (!record) {
     throw new ForgeError(
-      "This browser doesn't remember that folder any more. Open it again.",
+      i18n.t(
+        "This browser doesn't remember that folder any more. Open it again.",
+      ),
       "not-found",
     );
   }
@@ -298,16 +308,48 @@ function sourceOf(record: FolderRecord): Source {
     key: folderText(record.id),
     title: record.name,
     text: folderText(record.id),
-    recentLabel: `${record.name} (${handle ? "folder" : "copy of a folder"})`,
-    origin: handle ? "the folder" : "the copy",
+    recentLabel: handle
+      ? i18n.t(
+          "{name} (folder)",
+          { name: record.name },
+          {
+            comment: "A folder on this computer, in the list of recent ones.",
+          },
+        )
+      : i18n.t(
+          "{name} (copy of a folder)",
+          { name: record.name },
+          {
+            comment:
+              "A folder's files copied into the browser, in the list of recent ones.",
+          },
+        ),
+    origin: handle ? "folder" : "copy",
+    local: handle ? "folder" : "copy",
     cacheable: false,
     async load() {
       texts = new Map();
       const unread: string[] = [];
-      let ref = "copy";
+      let ref = i18n.t(
+        "copy",
+        {},
+        {
+          comment:
+            "Shown where a branch's name goes, for a folder's files copied into the browser.",
+        },
+      );
       if (handle) {
         await walk(handle, "", texts, unread);
-        ref = (await gitBranch(handle)) ?? "folder";
+        ref =
+          (await gitBranch(handle)) ??
+          i18n.t(
+            "folder",
+            {},
+            {
+              comment:
+                "Shown where a branch's name goes, for a folder that isn't a git checkout.",
+            },
+          );
       } else {
         for (const file of record.files ?? [])
           texts.set(file.path, file.text);
@@ -340,7 +382,8 @@ function sourceOf(record: FolderRecord): Source {
         (handle
           ? ((await readFile(handle, file.path)) ?? undefined)
           : undefined);
-      if (text === undefined) throw new ForgeError(`${file.path} is gone.`);
+      if (text === undefined)
+        throw new ForgeError(i18n.t("{path} is gone.", { path: file.path }));
       return text;
     },
     async readBytes(_snapshot, file) {
@@ -350,7 +393,8 @@ function sourceOf(record: FolderRecord): Source {
         : texts.has(file.path)
           ? new TextEncoder().encode(texts.get(file.path))
           : null;
-      if (!bytes) throw new ForgeError(`${file.path} is gone.`);
+      if (!bytes)
+        throw new ForgeError(i18n.t("{path} is gone.", { path: file.path }));
       return bytes;
     },
   };

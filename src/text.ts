@@ -1,14 +1,22 @@
 // Small pieces of wording used all over.
 
-/** "1 file", "3 files". */
-export function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
+import { i18n } from "./i18n";
+
+/** A number to a tenth, as the language writes it: `12.3`, `12,3`. */
+export function tenths(n: number): string {
+  return new Intl.NumberFormat(i18n.locale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  }).format(n);
 }
 
 /** Bytes as megabytes, to a tenth: `12.3 MB`, or `12.3` without the unit. */
 export function megabytes(bytes: number, unit = true): string {
-  const mb = (bytes / 1e6).toFixed(1);
-  return unit ? `${mb} MB` : mb;
+  const mb = tenths(bytes / 1e6);
+  return unit
+    ? i18n.t("{size} MB", { size: mb }, { comment: "Megabytes." })
+    : mb;
 }
 
 /** An error's message, or whatever was thrown, as text. */

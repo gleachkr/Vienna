@@ -34,6 +34,7 @@ import {
 import type { RuleShape } from "./fitch-text";
 import { readFitchText } from "./fitch-text";
 import { fitchToAuf } from "./forward";
+import { i18n, speak } from "./i18n";
 import { fitchSource } from "./reverse";
 import type { FitchView, PanelMessage, StepMark } from "./view";
 
@@ -68,7 +69,11 @@ function theoryFor(aufUri: string): typeof theory | string {
   const text = joinedTheory(mm0, (uri) => texts.get(uri)?.text, root);
   if (text === null) {
     const name = decodeURIComponent(mm0.slice(mm0.lastIndexOf("/") + 1));
-    return `No theory for this file: ${name} isn't in the project.`;
+    return i18n.t(
+      "No theory for this file: {name} isn't in the project.",
+      { name },
+      { comment: "name: the theory's file name (logic.mm0)." },
+    );
   }
   if (theory?.text !== text) {
     const language = new SurfaceLanguage(parseSpec(text).spec);
@@ -116,17 +121,25 @@ function blockAt(text: string, line: number): AufBlock | undefined {
 function view(): FitchView {
   const file = caret && texts.get(caret.uri);
   if (!caret || !file || !caret.uri.endsWith(".auf"))
-    return { kind: "none", message: "Put the caret in a proof." };
+    return { kind: "none", message: i18n.t("Put the caret in a proof.") };
   const at = caret.position.line;
   const block = blockAt(file.text, at);
-  if (!block) return { kind: "none", message: "Put the caret in a proof." };
+  if (!block)
+    return { kind: "none", message: i18n.t("Put the caret in a proof.") };
   const found = theoryFor(caret.uri);
   if (typeof found === "string" || !found)
-    return { kind: "none", message: found || "No theory." };
+    return { kind: "none", message: found || i18n.t("No theory.") };
   if ("missing" in found.roles) {
     return {
       kind: "none",
-      message: `This theory doesn't say how to read a Fitch proof: it has no @syntax role ${found.roles.missing.join(", ")}.`,
+      message: i18n.t(
+        "This theory doesn't say how to read a Fitch proof: it has no @syntax role {roles}.",
+        { roles: found.roles.missing.join(", ") },
+        {
+          comment:
+            "@syntax role is the theory's own syntax (code); roles: the roles missing, as written in code (turnstile, context-join).",
+        },
+      ),
     };
   }
   const { language, roles } = found;
@@ -188,7 +201,11 @@ function update(): void {
   } catch (error) {
     state = {
       kind: "none",
-      message: `This proof couldn't be read: ${error instanceof Error ? error.message : String(error)}`,
+      message: i18n.t(
+        "This proof couldn't be read: {reason}",
+        { reason: error instanceof Error ? error.message : String(error) },
+        { comment: "reason: what went wrong, in English." },
+      ),
     };
   }
   const json = JSON.stringify(state);
@@ -353,6 +370,7 @@ port.onmessage = (event) => {
   }
   switch (method) {
     case "initialize":
+      speak(params?.locale);
       if (typeof params?.rootUri === "string") root = params.rootUri;
       send({
         id,

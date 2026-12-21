@@ -313,6 +313,107 @@ test("rename: the owner's alone", async () => {
   expect(fitch.asked).toEqual([]);
 });
 
+test("a selection formatted by a server that formats only whole files: the whole file", async () => {
+  const { transport } = fakeAufbau(({ method }) =>
+    method === "initialize" ? { capabilities: {} } : null,
+  );
+  const edit = { range: at("x").position, newText: "" };
+  const asked: Array<[string, unknown]> = [];
+  const latex = plugin(
+    "LaTeX",
+    { documentFormattingProvider: true },
+    (method, params) => {
+      asked.push([method, params]);
+      return [edit];
+    },
+  );
+  const typst = plugin(
+    "Typst",
+    { documentRangeFormattingProvider: true },
+    () => {
+      throw new Error("not the owner");
+    },
+  );
+  const { ask } = proxyOver(transport, [latex, typst], () => latex);
+  await ask("initialize", {});
+  const options = { tabSize: 2, insertSpaces: true };
+  const { result } = await ask("textDocument/rangeFormatting", {
+    textDocument: { uri: "file:///a.tex" },
+    range: {
+      start: { line: 0, character: 0 },
+      end: { line: 0, character: 1 },
+    },
+    options,
+  });
+  expect(result).toEqual([edit]);
+  expect(asked).toEqual([
+    [
+      "textDocument/formatting",
+      { textDocument: { uri: "file:///a.tex" }, options },
+    ],
+  ]);
+  expect(typst.asked).toEqual([]);
+});
+
+test("prepare rename: the owner checks, if it says it does", async () => {
+  const { transport, sent } = fakeAufbau(({ method }) =>
+    method === "initialize"
+      ? { capabilities: { renameProvider: true } }
+      : null,
+  );
+  const range = {
+    start: { line: 0, character: 5 },
+    end: { line: 0, character: 11 },
+  };
+  const typst = plugin(
+    "Typst",
+    { renameProvider: { prepareProvider: true } },
+    () => ({ range, placeholder: "my-name" }),
+  );
+  const { ask } = proxyOver(transport, [typst], (uri) =>
+    uri.endsWith(".typ") ? typst : null,
+  );
+  await ask("initialize", {});
+  // Aufbau doesn't check: the client's own check, without asking it.
+  const mine = await ask("textDocument/prepareRename", at("file:///a.auf"));
+  expect(mine.result).toEqual({ defaultBehavior: true });
+  expect(sent.map((m) => m.method)).toEqual(["initialize"]);
+  const theirs = await ask("textDocument/prepareRename", at("file:///a.typ"));
+  expect(theirs.result).toEqual({ range, placeholder: "my-name" });
+  expect(typst.asked).toEqual(["textDocument/prepareRename"]);
+});
+
+test("names across the files: every plugin's, joined; Aufbau's not asked", async () => {
+  const { transport, sent } = fakeAufbau(({ method }) =>
+    method === "initialize"
+      ? { capabilities: { hoverProvider: true } }
+      : null,
+  );
+  const location = (uri: string) => ({
+    uri,
+    range: {
+      start: { line: 0, character: 0 },
+      end: { line: 0, character: 1 },
+    },
+  });
+  const typst = plugin("Typst", { workspaceSymbolProvider: true }, () => [
+    { name: "double", kind: 12, location: location("file:///a.typ") },
+  ]);
+  const latex = plugin("LaTeX", { workspaceSymbolProvider: true }, () => [
+    { name: "doubled", kind: 12, location: location("file:///b.tex") },
+  ]);
+  const quiet = plugin("Fitch", {}, () => []);
+  const { ask } = proxyOver(transport, [typst, latex, quiet]);
+  await ask("initialize", {});
+  const { result } = await ask("workspace/symbol", { query: "dou" });
+  expect((result as lsp.SymbolInformation[]).map((s) => s.name)).toEqual([
+    "double",
+    "doubled",
+  ]);
+  expect(quiet.asked).toEqual([]);
+  expect(sent.map((m) => m.method)).toEqual(["initialize"]);
+});
+
 test("a plugin without the file's text isn't asked", async () => {
   const { transport } = fakeAufbau(({ method }) =>
     method === "initialize"
@@ -378,9 +479,59 @@ test("completion: a trigger character asks only the servers it's theirs", async 
     "chain",
   ]);
   expect(sent.map((m) => m.method)).toEqual(["initialize"]);
-  expect(proxy.completionSources("file:///a.auf", params.position)).toEqual([
-    "Typst",
-  ]);
+  expect(
+    proxy.completionSources("file:///a.auf", params.position)?.sources,
+  ).toEqual(["Typst"]);
+});
+
+test("a completion item resolved by the server that gave it", async () => {
+  const { transport, sent } = fakeAufbau(({ method }) =>
+    method === "initialize"
+      ? { capabilities: { completionProvider: {} } }
+      : [{ label: "aufbau", data: 1 }],
+  );
+  const latex = plugin(
+    "LaTeX",
+    { completionProvider: { resolveProvider: true } },
+    (method, params) =>
+      method === "completionItem/resolve"
+        ? {
+            ...(params as lsp.CompletionItem),
+            documentation: `resolved ${(params as lsp.CompletionItem).data}`,
+          }
+        : [{ label: "knuth", data: "its own" }],
+  );
+  const { proxy, ask } = proxyOver(transport, [latex]);
+  const init = await ask("initialize", {});
+  expect(
+    (init.result as lsp.InitializeResult).capabilities.completionProvider
+      ?.resolveProvider,
+  ).toBe(true);
+  const params = at("file:///a.auf");
+  const { result } = await ask("textDocument/completion", params);
+  const items = (result as lsp.CompletionList).items;
+  expect(items.map((i) => i.label)).toEqual(["aufbau", "knuth"]);
+  // Tagged, as given: what the editor sends back.
+  expect(
+    proxy.completionSources("file:///a.auf", params.position)?.items,
+  ).toEqual(items);
+  // The plugin's, with its own data; what it adds, in the client's item.
+  const knuth = await ask("completionItem/resolve", items[1]);
+  expect(knuth.result).toEqual({
+    ...items[1],
+    documentation: "resolved its own",
+  });
+  expect(latex.asked).toContain("completionItem/resolve");
+  // Aufbau's, which doesn't resolve: as it is, Aufbau not asked.
+  const aufbau = await ask("completionItem/resolve", items[0]);
+  expect(aufbau.result).toEqual(items[0]);
+  expect(sent.filter((m) => m.method === "completionItem/resolve")).toEqual(
+    [],
+  );
+  // A list since: the old item comes back as it is.
+  await ask("textDocument/completion", params);
+  const stale = await ask("completionItem/resolve", items[1]);
+  expect(stale.result).toEqual(items[1]);
 });
 
 test("Aufbau isn't asked for what it doesn't offer", async () => {

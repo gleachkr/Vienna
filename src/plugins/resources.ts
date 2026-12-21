@@ -5,6 +5,7 @@
 // file by it (store.ts), and fetches it once: the plugin's sandbox, with an
 // opaque origin, can keep nothing between visits.
 
+import { i18n } from "../i18n";
 import { getResource, putResource } from "../store";
 import type { ResourceSpec } from "./manifest";
 
@@ -30,7 +31,9 @@ export function resourceUrl(spec: ResourceSpec, descriptor: string): URL {
   const local = new URL(descriptor).protocol === "http:";
   // Over https; over http only for a plugin itself served so (a local one).
   if (url.protocol !== "https:" && !(local && url.protocol === "http:"))
-    throw new Error(`${spec.url} isn't served over https.`);
+    throw new Error(
+      i18n.t("{url} isn't served over https.", { url: spec.url }),
+    );
   return url;
 }
 
@@ -150,11 +153,25 @@ async function download(
 ): Promise<ArrayBuffer> {
   const url = resourceUrl(spec, descriptor);
   const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
+  if (!response.ok)
+    throw new Error(
+      i18n.t("{url} answered {status}.", {
+        url: url.href,
+        status: response.status,
+      }),
+    );
   const { size } = spec;
   const wrongSize = (bytes: number | null) =>
     new Error(
-      `${url} isn't the file the plugin pins: it's ${bytes === null ? "over" : `${bytes} bytes, not`} ${size} bytes.`,
+      bytes === null
+        ? i18n.t(
+            "{url} isn't the file the plugin pins: it's over {size} bytes.",
+            { url: url.href, size },
+          )
+        : i18n.t(
+            "{url} isn't the file the plugin pins: it's {bytes} bytes, not {size} bytes.",
+            { url: url.href, bytes, size },
+          ),
     );
   // Too large by its length, refused before any of it comes. (A
   // compressed response's length isn't the file's: then it's counted.)
@@ -206,7 +223,10 @@ async function download(
   const hash = await sha256(bytes.buffer as ArrayBuffer);
   if (hash !== spec.sha256)
     throw new Error(
-      `${url} isn't the file the plugin pins: its SHA-256 is ${hash}, not ${spec.sha256}.`,
+      i18n.t(
+        "{url} isn't the file the plugin pins: its SHA-256 is {hash}, not {expected}.",
+        { url: url.href, hash, expected: spec.sha256 },
+      ),
     );
   void putResource(spec.sha256, bytes.buffer as ArrayBuffer);
   return bytes.buffer as ArrayBuffer;

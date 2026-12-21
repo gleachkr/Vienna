@@ -1,0 +1,64 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-20 09:14-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: de\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#. plugin.json: a panel's title.
+#. plugin.json: the plugin's name.
+#: plugins/citations/plugin.json
+msgid "Citations"
+msgstr "Zitierungen"
+
+#. A heading: the proof lines that cite the line at the caret.
+#: plugins/citations/panel.ts
+msgid "Cited by"
+msgstr "Zitiert von"
+
+#. A heading: the proof lines the line at the caret cites.
+#: plugins/citations/panel.ts
+msgid "Cites"
+msgstr "Zitiert"
+
+#. Under “Cites”: the line at the caret cites no other line.
+#: plugins/citations/panel.ts
+msgid "no earlier line"
+msgstr "keine frühere Zeile"
+
+#. Under “Cited by”: no line cites the line at the caret.
+#: plugins/citations/panel.ts
+msgid "nothing"
+msgstr "nichts"
+
+#. A proof line no other line cites; label: its label (l3).
+#: plugins/citations/worker.ts
+msgid "Nothing cites {label}."
+msgstr "Keine Zeile zitiert {label}."
+
+#. Under “Cited by”: no line cites it, as it's the proof's last line.
+#: plugins/citations/panel.ts
+msgid "nothing: it proves the theorem"
+msgstr "nichts: sie beweist das Theorem"
+
+#: plugins/citations/panel.ts
+msgid "Put the caret on a proof line."
+msgstr "Setzen Sie den Cursor auf eine Beweiszeile."
+
+#. A quick fix: delete the proof line nothing cites; label: its label (l3).
+#: plugins/citations/worker.ts
+msgid "Remove uncited line {label}"
+msgstr "Nicht zitierte Zeile {label} entfernen"
+
+#. A command (in the palette): delete every proof line nothing cites, in every file.
+#: plugins/citations/worker.ts
+msgid "Remove uncited lines"
+msgstr "Nicht zitierte Zeilen entfernen"

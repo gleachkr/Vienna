@@ -71,6 +71,7 @@
         <aside id="plugin-panel" class="plugin-panel" aria-label="Plugin panel" hidden>
           <header>
             <span class="panel-title"></span>
+            <button type="button" class="link" data-action="detach-panel" title="Into a window of its own">Detach</button>
             <button type="button" class="link" data-action="close-panel">Close</button>
           </header>
           <div class="plugin-panel-body"></div>
@@ -79,7 +80,8 @@
       <section id="plugin-view" class="plugin-view" aria-label="Plugin view" hidden>
         <header>
           <span class="view-title"></span>
-          <button type="button" class="view-control" data-action="split-view" aria-pressed="false" aria-label="Side by side" title="Side by side"><span class="split-icon" aria-hidden="true"></span></button>
+          <button type="button" class="view-control" data-action="split-view" data-beside="false" aria-label="Side by side" title="Side by side"><span class="split-icon" aria-hidden="true"></span></button>
+          <button type="button" class="view-control" data-action="detach-view" aria-label="Detach" title="Detach, into a window of its own"><span class="detach-icon" aria-hidden="true"></span></button>
           <button type="button" class="view-control" data-action="leave-view" aria-label="Back to the editor" title="Back to the editor (Esc)"><span class="close-icon" aria-hidden="true"></span></button>
         </header>
         <div class="plugin-view-body"></div>

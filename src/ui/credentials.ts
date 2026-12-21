@@ -2,6 +2,7 @@
 // it's needed: under the welcome page's error, and in the commit form.
 
 import { saveCredentials } from "../forge/auth";
+import { i18n } from "../i18n";
 
 export function credentialsForm(
   host: string,
@@ -27,13 +28,21 @@ export function credentialsForm(
     return wrap;
   };
   const note = document.createElement("p");
-  note.textContent = `Kept in this browser, and sent only to ${host}. An access token is better than your password, where the server has them.`;
+  note.textContent = i18n.t(
+    "Kept in this browser, and sent only to {host}. An access token is better than your password, where the server has them.",
+    { host },
+  );
   const submit = document.createElement("button");
   submit.type = "submit";
-  submit.textContent = `Sign in to ${host}`;
+  submit.textContent = i18n.t("Sign in to {host}", { host });
   form.append(
-    field("User name", "user", "text", "username"),
-    field("Password or token", "password", "password", "current-password"),
+    field(i18n.t("User name"), "user", "text", "username"),
+    field(
+      i18n.t("Password or token"),
+      "password",
+      "password",
+      "current-password",
+    ),
     note,
     submit,
   );

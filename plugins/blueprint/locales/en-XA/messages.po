@@ -1,0 +1,292 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-20 09:14-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en-XA\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#. An edge standing for many: {from} theorems, each cited by each of {to} theorems.
+#: plugins/blueprint/view.ts
+msgid "{count, plural, one {# citation: each of {from} cited by each of {to}} other {# citations: each of {from} cited by each of {to}}}"
+msgstr ""
+
+#. How far a neighborhood reaches: so many citations away.
+#: plugins/blueprint/view.ts
+msgid "{count, plural, one {# step} other {# steps}}"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "{count, plural, one {Laying out # theorem…} other {Laying out # theorems…}}"
+msgstr ""
+
+#. A neighborhood too big to draw, drawn only so many citations away.
+#: plugins/blueprint/view.ts
+msgid "{count, plural, one {too many: cut to # step} other {too many: cut to # steps}}"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "{count} failing"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "{count} not checked yet"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "{count} open"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "{count} proved"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "{count} to prove"
+msgstr ""
+
+#. {file}: a file's path in the project.
+#: plugins/blueprint/view.ts
+msgid "{file} has too many theorems to draw at once. Find one to see its neighborhood."
+msgstr ""
+
+#. {name}, a theorem's: what it cites and what cites it, so many steps either way.
+#: plugins/blueprint/view.ts
+msgid "{name}'s neighborhood"
+msgstr ""
+
+#. Under a file's name: how many of its theorems are proved.
+#: plugins/blueprint/view.ts
+msgid "{proved} of {count} proved"
+msgstr ""
+
+#. How far a neighborhood reaches: every citation away.
+#: plugins/blueprint/view.ts
+msgid "all the way"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "An axiom: given, not proved."
+msgstr ""
+
+#. plugin.json: one of a setting's choices.
+#: plugins/blueprint/plugin.json
+msgid "Any theorem"
+msgstr ""
+
+#. plugin.json: what one of a setting's choices does.
+#: plugins/blueprint/plugin.json
+msgid "Any theorem cited by just one other"
+msgstr ""
+
+#. A toggle: draw the axioms too.
+#: plugins/blueprint/view.ts
+msgid "Axioms"
+msgstr ""
+
+#. plugin.json: a view's title.
+#. plugin.json: the plugin's name.
+#: plugins/blueprint/plugin.json
+msgid "Blueprint"
+msgstr ""
+
+#. A toggle (verb): draw like theorems as one, joined by one edge.
+#: plugins/blueprint/view.ts
+msgid "Bundle"
+msgstr ""
+
+#. Where a theorem's neighborhood stops: theorems citing it.
+#: plugins/blueprint/view.ts
+msgid "cited by {count} more, not drawn"
+msgstr ""
+
+#. Where a theorem's neighborhood stops: theorems it cites.
+#: plugins/blueprint/view.ts
+msgid "cites {count} more, not drawn"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Couldn't lay the blueprint out: {reason}"
+msgstr ""
+
+#. plugin.json: what one of a setting's choices does.
+#: plugins/blueprint/plugin.json
+msgid "Curves: softer, but edges bundle where they meet"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Defined."
+msgstr ""
+
+#. A toggle: draw the definitions too.
+#: plugins/blueprint/view.ts
+msgid "Definitions"
+msgstr ""
+
+#. A theorem's tooltip: a double click draws its neighborhood alone.
+#: plugins/blueprint/view.ts
+msgid "Double-click: its neighborhood."
+msgstr ""
+
+#. Buttons choosing what the graph draws: every theorem, or the files.
+#: plugins/blueprint/view.ts
+msgid "Draw"
+msgstr ""
+
+#. plugin.json: what one of a setting's choices does.
+#: plugins/blueprint/plugin.json
+msgid "Draw every theorem"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Draw the axioms cited, each joined to the proofs that cite it, dotted"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Draw the definitions too, each joined to what mentions it, dashed"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Draw theorems all cited by the same theorems as one, joined by one edge"
+msgstr ""
+
+#. plugin.json: a setting's name.
+#: plugins/blueprint/plugin.json
+msgid "Edges"
+msgstr ""
+
+#. {message}: Aufbau's error message.
+#: plugins/blueprint/view.ts
+msgid "Failing: {message}"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Failing: Aufbau finds fault with it."
+msgstr ""
+
+#. A button: draw the project's files, each a box.
+#: plugins/blueprint/view.ts
+msgid "Files"
+msgstr ""
+
+#. A caption on an opened fold; a click closes it, its theorems drawn inside {name}, a theorem's name, again.
+#: plugins/blueprint/view.ts
+msgid "Fold into {name}"
+msgstr ""
+
+#. plugin.json: a setting's name.
+#: plugins/blueprint/plugin.json
+msgid "Fold into what cites them"
+msgstr ""
+
+#. The theorems drawn inside this one, shown on a click; {names}, their names.
+#: plugins/blueprint/view.ts
+msgid "Folded in: {names}"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "How many citations away"
+msgstr ""
+
+#. plugin.json: what a setting does.
+#: plugins/blueprint/plugin.json
+msgid "How the blueprint draws what cites what."
+msgstr ""
+
+#. plugin.json: one of a setting's choices.
+#: plugins/blueprint/plugin.json
+msgid "Lemmas"
+msgstr ""
+
+#. plugin.json: what one of a setting's choices does.
+#: plugins/blueprint/plugin.json
+msgid "Lemmas (an .auf file's own) cited by just one theorem"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "No theorems here yet."
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Not checked yet."
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Not defined yet: its .mm0 leaves out its body, and no proof file fills it in."
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Not proved yet: there's no proof under its name."
+msgstr ""
+
+#. plugin.json: one of a setting's choices.
+#: plugins/blueprint/plugin.json
+msgid "Nothing"
+msgstr ""
+
+#. {message}: Aufbau's word on the proof (its goals left).
+#: plugins/blueprint/view.ts
+msgid "Open: {message}"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Open: it has goals left."
+msgstr ""
+
+#. plugin.json: one of a setting's choices.
+#: plugins/blueprint/plugin.json
+msgid "Orthogonal"
+msgstr ""
+
+#. {names}: theorems' names.
+#: plugins/blueprint/view.ts
+msgid "Proved, but it cites {names}, not proved all the way down yet."
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Proved."
+msgstr ""
+
+#. plugin.json: what one of a setting's choices does.
+#: plugins/blueprint/plugin.json
+msgid "Right angles, each edge in a lane of its own: fewer crossings, nothing running together"
+msgstr ""
+
+#. plugin.json: one of a setting's choices.
+#: plugins/blueprint/plugin.json
+msgid "Splines"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "The project has too many theorems to draw at once. Find one to see its neighborhood."
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "The theorems and what each cites"
+msgstr ""
+
+#. A button: draw every theorem.
+#: plugins/blueprint/view.ts
+msgid "Theorems"
+msgstr ""
+
+#: plugins/blueprint/view.ts
+msgid "Too many theorems to draw at once"
+msgstr ""
+
+#. plugin.json: what a setting does.
+#: plugins/blueprint/plugin.json
+msgid "What is drawn inside the one theorem citing it, shown on a click."
+msgstr ""
+
+#. The trail of what's drawn: every theorem or a file, then a theorem's neighborhood.
+#: plugins/blueprint/view.ts
+msgid "Where"
+msgstr ""

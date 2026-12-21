@@ -11,6 +11,7 @@ import {
   completionShows,
   currentFile,
   currentIs,
+  dragDivider,
   expect,
   fontLoaded,
   lineWith,
@@ -20,6 +21,7 @@ import {
   showPanel,
   showView,
   status,
+  useLanguage,
 } from "./helpers";
 import type { Page } from "./page";
 
@@ -1156,6 +1158,49 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    name: "find-in-files",
+    async run(context) {
+      await open(context);
+      const { page } = context;
+      const found = (n: number) =>
+        `document.querySelectorAll('#palette li[data-index]').length === ${n}`;
+      const chosen =
+        "document.querySelector('#palette li.on small')?.textContent";
+      // Every file's lines with the text.
+      await page.press("F", "ctrl", "shift");
+      await page.waitFor(
+        "document.querySelector('#palette input').value === '/'",
+        "the palette, searching",
+      );
+      await page.type("exact?");
+      await page.waitFor(found(2), "the two lines with exact?");
+      await page.waitFor(
+        "document.querySelector('#palette li.on b')?.textContent === 'exact?' ",
+        "the match in bold",
+      );
+      const first = (await page.eval(chosen)) as string;
+      await page.press("Enter");
+      await page.waitFor(
+        currentIs(first.split(":")[0] as string),
+        "the first line's file",
+      );
+      await page.waitFor(
+        "getSelection().toString() === 'exact?'",
+        "the match selected",
+      );
+      // Again: the same search, going on to the next line.
+      await page.press("F", "ctrl", "shift");
+      await page.waitFor(found(2), "the search again");
+      const second = (await page.eval(chosen)) as string;
+      if (second === first) throw new Error(`still on ${first}`);
+      await page.press("Enter");
+      await page.waitFor(
+        currentIs(second.split(":")[0] as string),
+        "the second line's file",
+      );
+    },
+  },
+  {
     name: "code-action",
     async run(context) {
       await open(context, "base.auf");
@@ -1956,6 +2001,8 @@ export const scenarios: Scenario[] = [
           s.includes("huge.bin is 26.0 MB") && s.includes("up to 25 MB"),
         cache: (s) => s === "cache: 3000 bytes kept and given back",
         setting: (s) => s === "greeting: Hello from vienna.toml",
+        locale: (s) => s === "locale: en",
+        "frame-locale": (s) => s === "frame: en, lang en",
         worker: (s) => s === "a worker of its own: 21 × 2 = 42",
         caret: (s) => s === "caret: notes/b.kit, line 2",
         layout: (s) => s === "in its place",
@@ -2009,6 +2056,64 @@ export const scenarios: Scenario[] = [
         "the caret on part's def, by the view's link",
       );
 
+      // Detached, into a window of its own: the plugin told so, and the
+      // caret still; then back, by the window's button. And closed, the
+      // window, it opens again in Vienna's.
+      const said = async (probe: string, text: string, what: string) => {
+        for (const start = Date.now(); ; ) {
+          if ((await probes())[probe] === text) return;
+          if (Date.now() - start > 10_000)
+            throw new Error(
+              `Timed out waiting for ${what}: ${JSON.stringify(await probes())}`,
+            );
+          await Bun.sleep(100);
+        }
+      };
+      await page.eval(`(() => {
+        const open = window.open;
+        window.open = (...args) => (window.__detached = open.apply(window, args));
+      })()`);
+      const detach = async () => {
+        await page.click({
+          selector: '#plugin-view [data-action="detach-view"]',
+        });
+        await page.waitFor(
+          "window.__detached?.document.querySelector('iframe.plugin-panel-frame') && document.querySelector('#plugin-view').hidden && !document.querySelector('#plugin-view iframe')",
+          "the view in a window of its own",
+        );
+        await said(
+          "layout",
+          "in its own window",
+          "the view told it's detached",
+        );
+      };
+      await detach();
+      await page.activate();
+      await page.caret("Another", 1);
+      await said(
+        "caret",
+        "caret: notes/b.kit, line 1",
+        "the caret, detached",
+      );
+      await page.eval(
+        "window.__detached.document.querySelector('[data-action=attach]').click()",
+      );
+      await page.waitFor(
+        "window.__detached.closed && !document.querySelector('#plugin-view').hidden && document.querySelector('#plugin-view iframe')",
+        "the view back in Vienna's window",
+      );
+      await said("layout", "beside the editor", "the view told it's back");
+      await detach();
+      await page.eval("window.__detached.close()");
+      await page.waitFor(
+        "window.__detached.closed",
+        "the detached window closed",
+      );
+      await Bun.sleep(800);
+      // Found by its note, the plugin's name, as well as by its label.
+      await showView(page, "kit plugin");
+      await said("layout", "beside the editor", "the view open again");
+
       // A download: its command, from the palette, caught here.
       await page.eval(`(() => {
         window.__saved = null;
@@ -2051,6 +2156,40 @@ export const scenarios: Scenario[] = [
         "what it kept, cleared",
       );
       await page.press("Escape");
+
+      // Broken, or stopped: said, with a button to restart it, which runs
+      // it afresh (its hover answers as before).
+      const status = "document.querySelector('#status').textContent";
+      const restart = "#status [data-action=restart-plugin]";
+      for (const [command, said] of [
+        ["Break Kit", "Kit: broken on purpose"],
+        ["Crash Kit", "Kit stopped: "],
+      ] as const) {
+        await page.press("k", "ctrl");
+        await page.waitFor(
+          "!document.querySelector('#palette').hidden",
+          "the palette",
+        );
+        await page.type(command);
+        await page.press("Enter");
+        await page.waitFor(
+          `${status}.includes(${JSON.stringify(said)}) && !!document.querySelector('${restart}')`,
+          `"${said}", with Restart`,
+        );
+        await page.click({ selector: restart });
+        await page.waitFor(
+          `!${status}.includes(${JSON.stringify(said)})`,
+          "the news gone",
+        );
+        await page.click({ selector: a });
+        await page.waitFor(currentIs("notes/a.kit"), "a.kit open");
+        // (Named hello now: renamed above.)
+        await page.hover({ text: "hello" });
+        await page.waitFor(
+          "(document.querySelector('.cm-tooltip-hover')?.textContent ?? '').includes('defined in notes/a.kit, line 1')",
+          `the plugin's hover, after "${command}" and Restart`,
+        );
+      }
     },
   },
   {
@@ -2219,6 +2358,32 @@ export const scenarios: Scenario[] = [
         "the caret on l2",
       );
       await waitForPanel("l2", "the panel to follow the caret");
+      await dragDivider(page, "#plugin-panel", -120);
+      // Detached, into a window of its own, it follows the caret still;
+      // and back, by the window's button.
+      await page.eval(`(() => {
+        const open = window.open;
+        window.open = (...args) => (window.__detached = open.apply(window, args));
+      })()`);
+      await page.click({
+        selector: "#plugin-panel [data-action=detach-panel]",
+      });
+      await page.waitFor(
+        "window.__detached?.document.querySelector('iframe.plugin-panel-frame') && document.querySelector('#plugin-panel').hidden && !document.querySelector('.panel-open')",
+        "the panel in a window of its own",
+      );
+      await waitForPanel("l2", "the detached panel to show the caret's line");
+      await page.activate();
+      await page.caret("#1");
+      await waitForPanel("l3", "the detached panel to follow the caret");
+      await page.eval(
+        "window.__detached.document.querySelector('[data-action=attach]').click()",
+      );
+      await page.waitFor(
+        "window.__detached.closed && !document.querySelector('#plugin-panel').hidden",
+        "the panel back in Vienna's window",
+      );
+      await waitForPanel("l3", "the panel back, at the caret's line");
       await page.click({
         selector: "#plugin-panel [data-action=close-panel]",
       });
@@ -2463,6 +2628,65 @@ export const scenarios: Scenario[] = [
         await Bun.sleep(100);
       }
 
+      // Axioms, from the bar: given, each joined by a dotted edge to the
+      // proofs citing it. An axiom's neighborhood is what rests on it:
+      // dne's, the classical theorems.
+      await page.clickInFrame(frame, "button.toggle.axioms");
+      const axioms = async () =>
+        (
+          await page.inFrames<[number, number] | null>(() =>
+            document.querySelector("svg.canvas")
+              ? [
+                  document.querySelectorAll(".node.s-given").length,
+                  document.querySelectorAll(".edge.axiom").length,
+                ]
+              : null,
+          )
+        ).find((a) => a !== null);
+      for (const start = Date.now(); ; ) {
+        const [given, cited] = (await axioms()) ?? [0, 0];
+        if (given === 26 && cited > 0) break;
+        if (Date.now() - start > 20_000)
+          throw new Error(
+            `Timed out waiting for the axioms: ${given}, ${cited}`,
+          );
+        await Bun.sleep(100);
+      }
+      await page.screenshot(
+        `${import.meta.dir}/out/${context.browser}/blueprint-axioms.png`,
+      );
+      await page.inFrames(() => {
+        const g = document.querySelector('.node[data-id="logic.mm0#dne"]');
+        const canvas = document.querySelector("svg.canvas");
+        if (!g || !canvas) return;
+        g.dispatchEvent(
+          new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 }),
+        );
+        canvas.dispatchEvent(
+          new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }),
+        );
+        canvas.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      });
+      const classical = await waitForBlueprint(
+        page,
+        (s) => "dne" in s && "drinker" in s && !("add_comm" in s),
+        "dne's neighborhood",
+      );
+      expect(
+        ["lem", "peirce", "not_and", "not_all"].every((n) => n in classical),
+        `dne's neighborhood: ${Object.keys(classical)}`,
+      );
+      await page.screenshot(
+        `${import.meta.dir}/out/${context.browser}/blueprint-axiom-neighborhood.png`,
+      );
+      await page.clickInFrame(frame, "button.toggle.axioms");
+      await page.clickInFrame(frame, ".switch button:nth-child(1)");
+      await waitForBlueprint(
+        page,
+        (s) => Object.keys(s).length === 59,
+        "every theorem again, without the axioms",
+      );
+
       // Side by side: the editor and the view both on screen; a theorem
       // clicked in the view shows its statement in the editor, the view
       // staying, and the caret there marks it in the view.
@@ -2471,6 +2695,7 @@ export const scenarios: Scenario[] = [
         "getComputedStyle(document.querySelector('.main')).display !== 'none' && !document.querySelector('#plugin-view').hidden",
         "the editor and the view side by side",
       );
+      await dragDivider(page, "#plugin-view", -60);
       // Just resized, Chromium may still hit-test the frame as it was:
       // click until it's chosen, as a person, a moment later, would.
       for (let tries = 0; ; tries++) {
@@ -2941,6 +3166,137 @@ export const scenarios: Scenario[] = [
       await page.press("z", "ctrl");
       await page.waitFor(both, "both files restored from lemmas.auf");
       await page.waitFor(lineWith("-- two"), "this file's edit back");
+    },
+  },
+  {
+    // In the pseudolocale every message is accented and lengthened, so
+    // what's still plain English on screen wasn't translated: Carnap's
+    // check. The messages looked for are those with no placeholders and a
+    // space or twelve letters, which plain text can't contain by chance.
+    name: "pseudolocale",
+    async run(context) {
+      const { page } = context;
+      const { messages } = await import("../../src/locales/en/messages");
+      const searchable = Object.keys(messages).filter(
+        (id) => !id.includes("{") && (id.includes(" ") || id.length >= 12),
+      );
+      await useLanguage(context, "en-XA");
+      await open(context);
+      expect(
+        (await page.eval<string>("document.documentElement.lang")) ===
+          "en-XA",
+        "the page in the pseudolocale",
+      );
+      const residue: string[] = [];
+      const look = async (where: string) => {
+        const shown = await page.eval<string>(`(() => {
+          const parts = [document.body.innerText];
+          for (const e of document.querySelectorAll("[title], [aria-label], [placeholder]"))
+            parts.push(e.getAttribute("title") ?? "", e.getAttribute("aria-label") ?? "", e.getAttribute("placeholder") ?? "");
+          return parts.join("\\n");
+        })()`);
+        for (const id of searchable)
+          if (shown.includes(id)) residue.push(`${where}: ${id}`);
+      };
+      await look("the workbench");
+      await page.press("k", "ctrl");
+      await page.waitFor(
+        "!document.querySelector('#palette').hidden",
+        "the palette",
+      );
+      await look("the palette");
+      await page.press("Escape");
+      await page.press(",", "ctrl");
+      await page.waitFor(
+        "document.querySelector('#settings').open",
+        "the settings",
+      );
+      await look("the settings");
+      await page.press("Escape");
+      expect(
+        residue.length === 0,
+        `English left in the pseudolocale:\n${residue.join("\n")}`,
+      );
+    },
+  },
+  {
+    // Chosen in Settings, German: Vienna's own words, from its catalog,
+    // and the engine's diagnostics, in its own German.
+    name: "german",
+    async run(context) {
+      const { page } = context;
+      const { messages } = await import("../../src/locales/de/messages");
+      const { setupI18n } = await import("@lingui/core");
+      const de = setupI18n({ locale: "de", messages: { de: messages } });
+      await useLanguage(context, "de");
+      await open(context);
+      expect(
+        (await page.eval<string>("document.documentElement.lang")) === "de",
+        "the page in German",
+      );
+      const search = await page.eval<string>(
+        "document.querySelector('#search .placeholder').textContent",
+      );
+      const wanted = de.t("Go to a theorem, file or command");
+      expect(
+        search === wanted && wanted !== "Go to a theorem, file or command",
+        `the search box in German: ${search}`,
+      );
+      // An error, in the engine's German.
+      await page.caret("lq", 2);
+      await page.press("End");
+      await page.type(" junk");
+      await page.waitFor(
+        "document.querySelector('.cm-lintRange-error')",
+        "an error",
+      );
+      await page.hover({ selector: ".cm-lintRange-error" });
+      await page.waitFor(
+        "/erwartet/.test(document.querySelector('.cm-tooltip')?.textContent ?? '')",
+        "the engine's diagnostic, in German",
+      );
+    },
+  },
+  {
+    // The plugins in German too: the view's name from its plugin.json's
+    // translations (which the builder fills from its catalogs), its own
+    // words from its catalogs, in its frame, told the language.
+    name: "german-plugins",
+    async run(context) {
+      const { page } = context;
+      const { setupI18n } = await import("@lingui/core");
+      const german = async (path: string) =>
+        setupI18n({
+          locale: "de",
+          messages: { de: (await import(path)).messages },
+        });
+      const vienna = await german("../../src/locales/de/messages");
+      const blueprint = await german(
+        "../../plugins/blueprint/locales/de/messages",
+      );
+      await useLanguage(context, "de");
+      await open(context, "logic.auf", "fixture/blueprint");
+      await allowPlugins(page, []);
+      const title = blueprint.t("Blueprint");
+      expect(title !== "Blueprint", "the Blueprint's name has German");
+      await showView(page, vienna.t("Show {title}", { title }));
+      await page.waitFor(
+        `document.querySelector('#plugin-view .view-title')?.textContent === ${JSON.stringify(title)}`,
+        "the view's title, in German",
+      );
+      const theorems = blueprint.t("Theorems");
+      for (const start = Date.now(); ; ) {
+        const shown = await page.frameText(".switch button");
+        const lang = await page.inFrames<string>(
+          "document.documentElement.lang",
+        );
+        if (shown === theorems && lang.includes("de")) break;
+        if (Date.now() - start > 20_000)
+          throw new Error(
+            `The view's words weren't German: ${shown} (lang ${lang.join(", ")})`,
+          );
+        await Bun.sleep(100);
+      }
     },
   },
 ];

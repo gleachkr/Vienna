@@ -63,10 +63,19 @@ export interface FromVienna {
   "vienna/view/message": { view: string; message: unknown };
 }
 
-/** Notifications the plugin sends Vienna: to an open panel or view. */
+/**
+ * Notifications the plugin sends Vienna: to an open panel or view; or
+ * that it's broken.
+ */
 export interface ToVienna {
   "vienna/panel/message": { panel: string; message: unknown };
   "vienna/view/message": { view: string; message: unknown };
+  /**
+   * It runs, but broken (its WebAssembly crashed, say), and running it
+   * afresh would mend it: Vienna says `message` and offers to restart it.
+   * (A worker that stops on an error nothing caught is offered the same.)
+   */
+  "vienna/failed": { message: string };
 }
 
 /** Its server capabilities' `experimental.vienna`. */

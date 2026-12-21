@@ -33,6 +33,13 @@ export interface PluginJson {
   resources?: ResourceJson[];
   /** File types it adds to the project, beyond `.mm0` and `.auf`. */
   languages?: LanguageJson[];
+  /**
+   * Its words for people in other languages, by language (`de`), each
+   * keyed by the English as written here: its `name`, its panels' and
+   * views' titles, and its settings' titles, descriptions and choices.
+   * The builder fills it from the plugin's catalogs (`locales/`).
+   */
+  translations?: Record<string, Record<string, string>>;
 }
 
 /**
@@ -84,4 +91,37 @@ export interface SettingJson {
   minimum?: number;
   maximum?: number;
   [more: string]: unknown;
+}
+
+/** A word for people in a plugin.json, and what it is, for a translator. */
+export interface PluginJsonWord {
+  text: string;
+  comment: string;
+}
+
+/**
+ * Its words for people, which `translations` may give in other languages:
+ * its name, its panels' and views' titles, its settings' titles,
+ * descriptions and choices. What Vienna translates, and what the builder
+ * looks up in a plugin's catalogs (build.ts, lingui.ts).
+ */
+export function pluginJsonWords(json: PluginJson): PluginJsonWord[] {
+  const words: PluginJsonWord[] = [];
+  const add = (text: unknown, comment: string) => {
+    if (typeof text === "string" && text) words.push({ text, comment });
+  };
+  add(json.name, "plugin.json: the plugin's name.");
+  for (const panel of json.panels ?? [])
+    add(panel.title, "plugin.json: a panel's title.");
+  for (const view of json.views ?? [])
+    add(view.title, "plugin.json: a view's title.");
+  for (const setting of Object.values(json.configuration?.properties ?? {})) {
+    add(setting.title, "plugin.json: a setting's name.");
+    add(setting.description, "plugin.json: what a setting does.");
+    for (const label of setting.enumItemLabels ?? [])
+      add(label, "plugin.json: one of a setting's choices.");
+    for (const description of setting.enumDescriptions ?? [])
+      add(description, "plugin.json: what one of a setting's choices does.");
+  }
+  return words;
 }

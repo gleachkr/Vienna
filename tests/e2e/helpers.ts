@@ -54,10 +54,8 @@ export function expect(
 }
 
 /** The workbench has loaded and the checker has gone quiet. */
-export const SETTLED = `(() => {
-  const s = document.querySelector('#status')?.textContent ?? '';
-  return /checked/.test(s) && !/Checking|Starting/.test(s);
-})()`;
+export const SETTLED =
+  "document.querySelector('#status')?.dataset.settled === 'true'";
 
 export async function open(
   context: Context,
@@ -71,6 +69,26 @@ export async function open(
   await page.goto("about:blank");
   await page.goto(`${context.base}${hashFor(repo, file)}`);
   await page.waitFor(SETTLED, "the checker to finish");
+}
+
+/**
+ * Choose Vienna's language, as Settings would, for the next open: on
+ * Vienna's origin, once its page has loaded (leaving sooner aborts its
+ * fonts, which Firefox reports as an error).
+ */
+export async function useLanguage(
+  context: Context,
+  language: string,
+): Promise<void> {
+  const { page } = context;
+  await page.goto(context.base);
+  // Every face loaded, so none is left downloading.
+  await page.eval(
+    "Promise.allSettled([...document.fonts].map((f) => f.load())).then(() => true)",
+  );
+  await page.eval(
+    `localStorage.setItem('vienna:settings', JSON.stringify({ language: ${JSON.stringify(language)} }))`,
+  );
 }
 
 export const status = (page: Page) =>
@@ -129,6 +147,37 @@ export async function showView(page: Page, command: string): Promise<void> {
   await page.waitFor(
     "!document.querySelector('#plugin-view').hidden",
     "the view",
+  );
+}
+
+/**
+ * Drag a pane's divider `dx` across, over the frames on either side, and
+ * see the pane's width follow; then double-click it back as it was.
+ */
+export async function dragDivider(
+  page: Page,
+  pane: string,
+  dx: number,
+): Promise<void> {
+  const width = `document.querySelector(${JSON.stringify(pane)}).getBoundingClientRect().width`;
+  const before = await page.eval<number>(width);
+  // A frame or two for the browser to hit-test the panes where they are.
+  await page.eval(
+    "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))))",
+  );
+  await page.drag({ selector: `${pane} > .divider` }, dx);
+  const after = await page.eval<number>(width);
+  expect(
+    Math.abs(after - (before - dx)) < 3,
+    `${pane} dragged ${dx}px from ${before}px wide: ${after}px`,
+  );
+  await page.eval(
+    `document.querySelector(${JSON.stringify(`${pane} > .divider`)}).dispatchEvent(new MouseEvent("dblclick"))`,
+  );
+  const reset = await page.eval<number>(width);
+  expect(
+    Math.abs(reset - before) < 3,
+    `${pane} back to ${before}px: ${reset}px`,
   );
 }
 

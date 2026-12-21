@@ -8,7 +8,6 @@ import {
   jumpToImplementation,
   LSPClient,
   LSPPlugin,
-  renameSymbol,
 } from "@codemirror/lsp-client";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -17,6 +16,7 @@ import { setChangeBase } from "./editor/changes";
 import { closeInReach } from "./editor/close-goals";
 import { showSuggestions } from "./editor/code-actions";
 import { refreshTokens } from "./editor/semantic-tokens";
+import { format, renameSymbol } from "./editor/server-edits";
 import { fileExtensions } from "./editor/setup";
 import { type Conflict, Edits } from "./edits";
 import { beginSignIn, forgeName } from "./forge/auth";
@@ -26,6 +26,16 @@ import { encodePath } from "./forge/http";
 import type { RepoSnapshot, TreeFile } from "./forge/readers";
 import { installUrl, type Source } from "./forge/source";
 import { isProofFile } from "./forge/spec";
+import { i18n } from "./i18n";
+import {
+  altKey,
+  ctrlKey,
+  enterKey,
+  escKey,
+  isMac,
+  modKey,
+  shiftKey,
+} from "./i18n/keys";
 import { describe, Kernel, kernelTarget } from "./kernel/kernel";
 import { DiagnosticStore, offsetOf } from "./lsp/diagnostics";
 import { tokensLegendOf } from "./lsp/merge";
@@ -39,6 +49,7 @@ import { OutlineSource, type OutlineSymbol, symbolAtLine } from "./outline";
 import { type PanelOffer, PluginHost, type ViewOffer } from "./plugins/host";
 import type { LanguageSpec } from "./plugins/manifest";
 import { go, hashFor } from "./route";
+import { Search } from "./search";
 import {
   getBlob,
   onStorageTrouble,
@@ -47,9 +58,11 @@ import {
   requestPersistence,
 } from "./store";
 import { indexProject, type ProjectSymbol } from "./symbols";
-import { fileName, messageOf, plural } from "./text";
+import { fileName, messageOf } from "./text";
 import { CommitDialog } from "./ui/commit-dialog";
 import { credentialsForm } from "./ui/credentials";
+import { fillDetachedWindow, openDetachedWindow } from "./ui/detached";
+import { addDivider } from "./ui/divider";
 import { groupByDir, renderFileList } from "./ui/files";
 import { rank } from "./ui/match";
 import { Palette, type PaletteEntry } from "./ui/palette";
@@ -83,6 +96,8 @@ const FILES_KEY = "vienna:files-hidden";
 /** The most text, in characters, checked all at once for a plugin. */
 const CHECK_EVERYTHING_LIMIT = 4_000_000;
 const OUTLINE_KEY = "vienna:outline-hidden";
+/** Lines a search lists, at most. */
+const SEARCH_LIMIT = 100;
 /** Whether a plugin's view goes beside the editor rather than in its place. */
 const SPLIT_KEY = "vienna:view-split";
 /** Where there's room for a view and the editor side by side. */
@@ -95,6 +110,14 @@ const NARROW = "(max-width: 700px)";
 const DOWNLOAD_CONCURRENCY = 8;
 /** The largest file Vienna hands a plugin (`vienna/readFile`). */
 const READ_LIMIT = 25 * 1024 * 1024;
+
+/** Names across the files, asked of the servers (the palette's `#`). */
+interface Named {
+  query: string;
+  /** The files' texts when asked. */
+  docs: unknown[];
+  symbols: Array<lsp.SymbolInformation | lsp.WorkspaceSymbol> | null;
+}
 
 export class App {
   private source: Source | null = null;
@@ -125,6 +148,17 @@ export class App {
   private symbols: ProjectSymbol[] | null = null;
   private notationCache: Notation[] | null = null;
   private palette: Palette;
+  /** The last search chosen from, and the line chosen (its note). */
+  private lastSearch: { query: string; note: string } | null = null;
+  /** The search the palette shows, read a slice at a time. */
+  private search: Search | null = null;
+  /** The search being read, if one is. */
+  private searching: Search | null = null;
+  /**
+   * The names across the files the palette shows (`#`), asked of the
+   * servers for a query and the files as they were; null till answered.
+   */
+  private named: Named | null = null;
   private repaintQueued = false;
   private serverState: "starting" | "ready" | "failed" | "stopped" =
     "starting";
@@ -174,6 +208,16 @@ export class App {
     dom.panel
       .querySelector("[data-action=close-panel]")
       ?.addEventListener("click", () => this.plugins?.closePanel());
+    dom.panel
+      .querySelector("[data-action=detach-panel]")
+      ?.addEventListener("click", () => this.detach("panel"));
+    dom.view
+      .querySelector("[data-action=detach-view]")
+      ?.addEventListener("click", () => this.detach("view"));
+    // Detached windows go with Vienna's.
+    window.addEventListener("pagehide", () =>
+      this.plugins?.closeAllDetached(),
+    );
     dom.view
       .querySelector("[data-action=leave-view]")
       ?.addEventListener("click", () => this.setViewShown(false));
@@ -186,6 +230,25 @@ export class App {
       // Full width, then.
     }
     this.setViewSplit(this.viewSplit, false);
+    const editor = dom.editor.parentElement ?? dom.editor;
+    addDivider({
+      pane: dom.view,
+      grid: dom.workbench,
+      beside: editor,
+      room: 280,
+      min: 280,
+      variable: "--view-width",
+      label: i18n.t("Resize the view"),
+    });
+    addDivider({
+      pane: dom.panel,
+      grid: dom.panel.parentElement ?? dom.workbench,
+      beside: editor,
+      room: 280,
+      min: 240,
+      variable: "--panel-width",
+      label: i18n.t("Resize the panel"),
+    });
     SPLIT_FITS.addEventListener("change", () => this.layoutChanged());
     dom.view.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && !event.defaultPrevented)
@@ -205,6 +268,11 @@ export class App {
       if (target.closest("[data-action=commit]")) void this.openCommit();
       if (target.closest("[data-action=reload]")) this.reload(true);
       if (target.closest("[data-action=overwrite]")) void this.overwrite();
+      const failed = this.plugins?.failures()[0]?.plugin;
+      if (failed && target.closest("[data-action=restart-plugin]"))
+        void this.plugins?.restart(failed);
+      if (failed && target.closest("[data-action=dismiss-plugin]"))
+        this.plugins?.dismiss(failed);
     });
     document.addEventListener(
       "keydown",
@@ -248,7 +316,7 @@ export class App {
     this.source = source;
     this.dom.repo.textContent = source.title;
     this.dom.ref.textContent = "";
-    this.setLoading({ label: "Fetching the file list…" });
+    this.setLoading({ label: i18n.t("Fetching the file list…") });
     this.serverStart();
 
     const { snapshot, savedBecause } = await source.load(options);
@@ -257,33 +325,36 @@ export class App {
     note.className = "wide-only";
     // A repository that takes commits needs no note.
     note.textContent = source.write
-      ? " · saved to the folder"
+      ? ` · ${i18n.t("saved to the folder")}`
       : source.commits
         ? ""
-        : " · read-only";
+        : ` · ${i18n.t("read-only")}`;
     this.dom.ref.replaceChildren(snapshot.ref, note);
     if (savedBecause) {
       const saved = document.createElement("span");
       saved.className = "saved-copy";
-      saved.textContent = " · saved copy";
-      const when = new Date(snapshot.fetchedAt).toLocaleString([], {
+      saved.textContent = ` · ${i18n.t("saved copy", {}, { comment: "After the branch's name: the file list shown is one saved earlier." })}`;
+      const when = new Date(snapshot.fetchedAt).toLocaleString(i18n.locale, {
         dateStyle: "medium",
         timeStyle: "short",
       });
-      saved.title = `${savedBecause} Showing the file list saved ${when}.`;
+      saved.title = `${savedBecause} ${i18n.t("Showing the file list saved {when}.", { when })}`;
       this.dom.ref.append(saved);
     }
     if (snapshot.truncated) {
       const partial = document.createElement("span");
       partial.className = "listing-note";
-      partial.textContent = " · partial listing";
-      partial.title = `This repository is too large for ${source.origin} to list in full, so some files are missing here. Opening a folder within it (owner/name/folder) may list all of that folder.`;
+      partial.textContent = ` · ${i18n.t("partial listing")}`;
+      partial.title = i18n.t(
+        "This repository is too large for {origin} to list in full, so some files are missing here. Opening a folder within it (owner/name/folder) may list all of that folder.",
+        { origin: source.origin },
+      );
       this.dom.ref.append(partial);
     }
     rememberRepo(source.text, source.recentLabel);
     let loaded = 0;
     const total = snapshot.files.length;
-    this.setLoading({ label: "Downloading files…", done: 0, total });
+    this.setLoading({ label: i18n.t("Downloading files…"), done: 0, total });
     const texts = await mapPool(
       snapshot.files,
       DOWNLOAD_CONCURRENCY,
@@ -294,7 +365,11 @@ export class App {
           if (source.cacheable) void putBlob(file.sha, text);
         }
         loaded++;
-        this.setLoading({ label: "Downloading files…", done: loaded, total });
+        this.setLoading({
+          label: i18n.t("Downloading files…"),
+          done: loaded,
+          total,
+        });
         return text;
       },
     );
@@ -317,7 +392,7 @@ export class App {
     this.loading = null;
     this.repaint();
     if (!workspace.files.length) {
-      this.showEmpty("Nothing here yet");
+      this.showEmpty(i18n.t("Nothing here yet"));
       this.renderOutline();
     }
     const initial = initialPath?.(source.folder);
@@ -334,7 +409,9 @@ export class App {
     if (conflicts.length) this.say(conflictNotice(conflicts, source.origin));
     if (elsewhere)
       this.setWarning(
-        "This is open in another tab too: edits in one can overwrite the other's.",
+        i18n.t(
+          "This is open in another tab too: edits in one can overwrite the other's.",
+        ),
       );
     this.connect();
     void this.startPlugins(source, snapshot);
@@ -354,7 +431,11 @@ export class App {
         (await source.read(snapshot, manifest));
       if (source.cacheable) void putBlob(manifest.sha, text);
     } catch (error) {
-      this.say(`Couldn't read vienna.toml: ${messageOf(error)}`);
+      this.say(
+        i18n.t("Couldn't read vienna.toml: {reason}", {
+          reason: messageOf(error),
+        }),
+      );
       return;
     }
     const host = new PluginHost(source.key, {
@@ -370,6 +451,7 @@ export class App {
       },
       ask: (plugins) => this.pluginDialogFor().ask(plugins),
       say: (message) => this.say(message),
+      onFailures: () => this.renderStatus(),
       readFile: (path) => this.readFile(path),
       listFiles: () => this.listFiles(),
       saveFile: (name, bytes, type) => saveDownload(name, bytes, type),
@@ -502,6 +584,40 @@ export class App {
     await host.openPanel(offer.plugin, offer.spec, body);
   }
 
+  /**
+   * The panel or view open in Vienna's window, into a window of its own,
+   * as large as it was here; opened now, from the click, or it's blocked.
+   */
+  private detach(place: "panel" | "view"): void {
+    const host = this.plugins;
+    const offer = (place === "panel" ? host?.panels() : host?.views())?.find(
+      (o) => o.open,
+    );
+    if (!host || !offer) return;
+    const pane = place === "panel" ? this.dom.panel : this.dom.view;
+    const { width, height } = pane.getBoundingClientRect();
+    const win = openDetachedWindow(
+      `${offer.plugin.ref.name}-${offer.spec.id}`,
+      width,
+      height,
+    );
+    if (!win) {
+      this.say(
+        i18n.t(
+          "The browser didn't open a window for {title}: allow Vienna pop-ups to detach it.",
+          { title: offer.spec.title },
+        ),
+      );
+      return;
+    }
+    const body = fillDetachedWindow(win, offer.spec.title, () => {
+      host.closeDetached(offer.spec);
+      const back = { ...offer, open: false, detached: false };
+      void (place === "panel" ? this.showPanel(back) : this.showView(back));
+    });
+    void host.detach(place, win, body);
+  }
+
   private setPanelVisible(visible: boolean): void {
     this.dom.panel.hidden = !visible;
     this.dom.workbench.classList.toggle("panel-open", visible);
@@ -549,11 +665,32 @@ export class App {
   private layoutChanged(): void {
     const split = this.split;
     const toggle = this.dom.view.querySelector("[data-action=split-view]");
-    toggle?.setAttribute("aria-pressed", String(this.viewSplit));
+    // What it would do: the view full width, or beside the editor.
+    toggle?.setAttribute("data-beside", String(this.viewSplit));
+    const to = this.viewSplit
+      ? i18n.t(
+          "Full width",
+          {},
+          {
+            comment:
+              "Button: show a plugin's view full width, not beside the editor.",
+          },
+        )
+      : i18n.t(
+          "Side by side",
+          {},
+          {
+            comment: "Button: show a plugin's view beside the editor.",
+          },
+        );
+    toggle?.setAttribute("aria-label", to);
+    toggle?.setAttribute("title", to);
     const leave = this.dom.view.querySelector("[data-action=leave-view]");
-    const leaving = split ? "Close" : "Back to the editor";
+    const leaving = split
+      ? i18n.t("Close", {}, { comment: "Button: close a plugin's view." })
+      : i18n.t("Back to the editor");
     leave?.setAttribute("aria-label", leaving);
-    leave?.setAttribute("title", `${leaving} (Esc)`);
+    leave?.setAttribute("title", withShortcut(leaving, escKey()));
     this.plugins?.setViewLayout({ split });
     // The editor's width changed under it.
     this.view?.requestMeasure();
@@ -652,6 +789,25 @@ export class App {
           },
           linkedHistory: (view, direction) =>
             this.workspace?.undoLinked(view, direction) ?? false,
+          open: (target) => {
+            if (this.showDocument(target, undefined, true)) return true;
+            const name = decodeURIComponent(
+              target
+                .replace(/[?#].*$/, "")
+                .split("/")
+                .pop() ?? target,
+            );
+            this.say(
+              i18n.t(
+                "Vienna doesn't open {name}.",
+                { name },
+                {
+                  comment: "{name} is a file's name, an image's, say.",
+                },
+              ),
+            );
+            return false;
+          },
         },
         onDocChanged: () => this.onDocChanged(),
         onCaretMoved: () => this.onCaretMoved(),
@@ -899,7 +1055,9 @@ export class App {
     if (size > CHECK_EVERYTHING_LIMIT) {
       if (!this.saidTooLarge)
         this.say(
-          "This project is too large to check every file at once, so plugins see only the files checked so far.",
+          i18n.t(
+            "This project is too large to check every file at once, so plugins see only the files checked so far.",
+          ),
         );
       this.saidTooLarge = true;
       return;
@@ -956,8 +1114,18 @@ export class App {
     const group = workspace.editTogether(edits);
     const count = group.undo.size;
     const said = [
-      count ? `Discarded edits to ${plural(count, "file")}` : "",
-      removed.length ? `Removed ${plural(removed.length, "new file")}` : "",
+      count
+        ? i18n.t(
+            "{count, plural, one {Discarded edits to # file} other {Discarded edits to # files}}",
+            { count },
+          )
+        : "",
+      removed.length
+        ? i18n.t(
+            "{count, plural, one {Removed # new file} other {Removed # new files}}",
+            { count: removed.length },
+          )
+        : "",
     ].filter(Boolean);
     if (!said.length) return;
     this.scheduleCheck();
@@ -1056,7 +1224,11 @@ export class App {
         return text;
       },
     ).catch((error: unknown) => {
-      this.say(`Couldn't read the plugins' files: ${messageOf(error)}`);
+      this.say(
+        i18n.t("Couldn't read the plugins' files: {reason}", {
+          reason: messageOf(error),
+        }),
+      );
       return null;
     });
     // Opened something else meanwhile: these were for the other one.
@@ -1085,20 +1257,21 @@ export class App {
   /** Why a path can't be a new file, or null if it can. */
   private newFileProblem(path: string): string | null {
     const kinds = [".mm0", ".auf", ...this.declared].join(", ");
-    if (!path) return `type a path, ending ${kinds}`;
+    if (!path) return i18n.t("type a path, ending {kinds}", { kinds });
     if (!isProofFile(path) && !this.isDeclared(path))
-      return `a file's name ends ${kinds}`;
+      return i18n.t("a file's name ends {kinds}", { kinds });
     const parts = path.split("/");
     if (
       path.startsWith("/") ||
       parts.some((part) => !part || part === "." || part === "..") ||
       parts.some((part) => part.startsWith("."))
     )
-      return "a path inside the project, without . or .. folders";
+      return i18n.t("a path inside the project, without . or .. folders");
     const folder = this.source?.folder;
     if (folder && !path.startsWith(`${folder}/`))
-      return `a path inside ${folder}/, the folder opened`;
-    if (this.workspace?.byPath(path)) return "that file already exists";
+      return i18n.t("a path inside {folder}/, the folder opened", { folder });
+    if (this.workspace?.byPath(path))
+      return i18n.t("that file already exists");
     return null;
   }
 
@@ -1114,7 +1287,10 @@ export class App {
       await edits.create(path);
     } catch (error) {
       this.say(
-        `Couldn't create ${this.shortPath(path)}: ${messageOf(error)}`,
+        i18n.t("Couldn't create {path}: {reason}", {
+          path: this.shortPath(path),
+          reason: messageOf(error),
+        }),
       );
       return;
     }
@@ -1122,7 +1298,7 @@ export class App {
     this.textChanged();
     this.dom.notice.hidden = true;
     await this.display(path);
-    this.say(`Created ${this.shortPath(path)}`);
+    this.say(i18n.t("Created {path}", { path: this.shortPath(path) }));
   }
 
   /** Take a new file out of the project, and out of the folder. */
@@ -1141,7 +1317,7 @@ export class App {
       else {
         this.view?.destroy();
         this.view = null;
-        this.showEmpty("Nothing here yet");
+        this.showEmpty(i18n.t("Nothing here yet"));
         this.renderOutline();
       }
     }
@@ -1184,14 +1360,25 @@ export class App {
       ? unsaved
       : this.changedOutside.filter((path) => edits.base(path));
     if (!changed.length) return null;
-    const name =
-      changed.length === 1
-        ? this.shortPath(changed[0] as string)
-        : plural(changed.length, "file");
-    const was = changed.length === 1 ? "was" : "were";
+    const one = changed.length === 1;
+    const name = this.shortPath(changed[0] as string);
+    const count = changed.length;
     const text = unsaved.length
-      ? `${name} changed in the folder outside Vienna, so your edits to ${unsaved.length === 1 ? "it" : "them"} aren't saved`
-      : `${name} ${was} changed in the folder outside Vienna`;
+      ? one
+        ? i18n.t(
+            "{name} changed in the folder outside Vienna, so your edits to it aren't saved",
+            { name },
+          )
+        : i18n.t(
+            "{count, plural, one {# file changed in the folder outside Vienna, so your edits to it aren't saved} other {# files changed in the folder outside Vienna, so your edits to them aren't saved}}",
+            { count },
+          )
+      : one
+        ? i18n.t("{name} was changed in the folder outside Vienna", { name })
+        : i18n.t(
+            "{count, plural, one {# file was changed in the folder outside Vienna} other {# files were changed in the folder outside Vienna}}",
+            { count },
+          );
     return { text, overwrite: unsaved.length > 0 };
   }
 
@@ -1243,7 +1430,9 @@ export class App {
     if (value.kind === "end") this.checkProgress = null;
     else {
       this.checkProgress = {
-        label: value.message ? `Checking ${value.message}` : "Checking…",
+        label: value.message
+          ? i18n.t("Checking {what}", { what: value.message })
+          : i18n.t("Checking…"),
         done: value.percentage ?? 0,
         total: 100,
         percent: true,
@@ -1319,18 +1508,36 @@ export class App {
     const shown = this.viewShown;
     return [
       ...host.views().map((offer) => ({
-        label: `${offer.open && shown ? "Hide" : "Show"} ${offer.spec.title}`,
-        note: `a view, from the ${offer.plugin.descriptor.title} plugin`,
+        label: showOrHide(offer.open && shown, offer.spec.title),
+        note: offer.detached
+          ? i18n.t("a view, from the {plugin} plugin, in its own window", {
+              plugin: offer.plugin.descriptor.title,
+            })
+          : i18n.t("a view, from the {plugin} plugin", {
+              plugin: offer.plugin.descriptor.title,
+            }),
         run: () =>
-          offer.open && shown
-            ? this.setViewShown(false)
-            : void this.showView(offer),
+          offer.detached
+            ? host.focusDetached(offer.spec)
+            : offer.open && shown
+              ? this.setViewShown(false)
+              : void this.showView(offer),
       })),
       ...host.panels().map((offer) => ({
-        label: `${offer.open ? "Hide" : "Show"} ${offer.spec.title}`,
-        note: `a panel, from the ${offer.plugin.descriptor.title} plugin`,
+        label: showOrHide(offer.open, offer.spec.title),
+        note: offer.detached
+          ? i18n.t("a panel, from the {plugin} plugin, in its own window", {
+              plugin: offer.plugin.descriptor.title,
+            })
+          : i18n.t("a panel, from the {plugin} plugin", {
+              plugin: offer.plugin.descriptor.title,
+            }),
         run: () =>
-          offer.open ? host.closePanel() : void this.showPanel(offer),
+          offer.detached
+            ? host.focusDetached(offer.spec)
+            : offer.open
+              ? host.closePanel()
+              : void this.showPanel(offer),
       })),
       ...host.commands().map((c) => ({
         label: c.command,
@@ -1338,8 +1545,11 @@ export class App {
         run: c.run,
       })),
       {
-        label: "Plugins…",
-        note: `${count === 1 ? "the plugin" : `the ${count} plugins`} vienna.toml names: run or stop`,
+        label: i18n.t("Plugins…"),
+        note: i18n.t(
+          "{count, plural, =1 {the plugin vienna.toml names: run or stop} other {the # plugins vienna.toml names: run or stop}}",
+          { count },
+        ),
         run: () => void this.reviewPlugins(),
       },
     ];
@@ -1349,7 +1559,7 @@ export class App {
   private editorCommands(): PaletteEntry[] {
     const view = this.view;
     if (!view) return [];
-    const mod = isMac() ? "⌘" : "Ctrl ";
+    const mod = modKey();
     const at = (command: (view: EditorView) => unknown) => () => {
       view.focus();
       command(view);
@@ -1357,34 +1567,34 @@ export class App {
     if (this.current && !this.current.proof)
       return this.pluginServerCommands(view);
     return [
-      { label: "Go to definition", note: "F12", run: at(jumpToDefinition) },
       {
-        label: "Go to proof",
+        label: i18n.t("Go to definition"),
+        note: "F12",
+        run: at(jumpToDefinition),
+      },
+      {
+        label: i18n.t("Go to proof"),
         note: `${mod}F12`,
         run: at(jumpToImplementation),
       },
       {
-        label: "Find references",
-        note: "Shift F12",
+        label: i18n.t("Find references"),
+        note: `${shiftKey()} F12`,
         run: () => void this.findReferences(view),
       },
-      { label: "Rename symbol…", note: "F2", run: at(renameSymbol) },
+      { label: i18n.t("Rename symbol…"), note: "F2", run: at(renameSymbol) },
+      suggestionsEntry(view),
       {
-        label: "Show suggestions",
-        note: isMac() ? "⌘." : "Ctrl . or Alt Enter",
-        run: at((v) => void showSuggestions(v)),
-      },
-      {
-        label: "Close what's in reach",
-        note: "open goals one rule closes · Alt Shift Enter",
+        label: i18n.t("Close what's in reach"),
+        note: `${i18n.t("open goals one rule closes")} · ${altKey()} ${shiftKey()} ${enterKey()}`,
         run: () => {
           view.focus();
           void this.closeInReach(view);
         },
       },
       {
-        label: "Go to symbol in file…",
-        note: `or type @ here · ${mod}Shift O`,
+        label: i18n.t("Go to symbol in file…"),
+        note: `${i18n.t("or type @ here")} · ${mod}${shiftKey()} O`,
         run: () => setTimeout(() => this.palette.open("@"), 0),
       },
     ];
@@ -1392,7 +1602,8 @@ export class App {
 
   /**
    * In a file of a plugin's type: what its plugin offers there, of go to
-   * definition, find references, rename, formatting and the outline.
+   * definition, find references, rename, formatting, the outline and
+   * suggestions.
    */
   private pluginServerCommands(view: EditorView): PaletteEntry[] {
     const uri = LSPPlugin.get(view)?.uri;
@@ -1405,8 +1616,13 @@ export class App {
       renameProvider: has("renameProvider"),
       documentFormattingProvider: has("documentFormattingProvider"),
       documentSymbolProvider: has("documentSymbolProvider"),
+      // A selection's: only with one.
+      documentRangeFormattingProvider:
+        !view.state.selection.main.empty &&
+        has("documentRangeFormattingProvider"),
+      codeActionProvider: has("codeActionProvider"),
     };
-    const mod = isMac() ? "⌘" : "Ctrl ";
+    const mod = modKey();
     const at = (command: (view: EditorView) => unknown) => () => {
       view.focus();
       command(view);
@@ -1414,33 +1630,50 @@ export class App {
     const entries: Array<[unknown, PaletteEntry]> = [
       [
         offers.definitionProvider,
-        { label: "Go to definition", note: "F12", run: at(jumpToDefinition) },
+        {
+          label: i18n.t("Go to definition"),
+          note: "F12",
+          run: at(jumpToDefinition),
+        },
       ],
       [
         offers.referencesProvider,
         {
-          label: "Find references",
-          note: "Shift F12",
+          label: i18n.t("Find references"),
+          note: `${shiftKey()} F12`,
           run: () => void this.findReferences(view),
         },
       ],
       [
         offers.renameProvider,
-        { label: "Rename symbol…", note: "F2", run: at(renameSymbol) },
+        {
+          label: i18n.t("Rename symbol…"),
+          note: "F2",
+          run: at(renameSymbol),
+        },
       ],
       [
         offers.documentFormattingProvider,
         {
-          label: "Format document",
-          note: "Shift Alt F",
+          label: i18n.t("Format document"),
+          note: `${shiftKey()} ${altKey()} F`,
           run: at(formatDocument),
         },
       ],
       [
+        offers.documentRangeFormattingProvider,
+        {
+          label: i18n.t("Format selection"),
+          note: `${shiftKey()} ${altKey()} F`,
+          run: at(format),
+        },
+      ],
+      [offers.codeActionProvider, suggestionsEntry(view)],
+      [
         offers.documentSymbolProvider,
         {
-          label: "Go to symbol in file…",
-          note: `or type @ here · ${mod}Shift O`,
+          label: i18n.t("Go to symbol in file…"),
+          note: `${i18n.t("or type @ here")} · ${mod}${shiftKey()} O`,
           run: () => setTimeout(() => this.palette.open("@"), 0),
         },
       ],
@@ -1450,11 +1683,15 @@ export class App {
 
   /** Close the open goals in reach in the proof at the caret, and say so. */
   private async closeInReach(view: EditorView): Promise<void> {
-    this.say("Looking for goals in reach…");
+    this.say(i18n.t("Looking for goals in reach…"));
     try {
       this.say(await closeInReach(view));
     } catch (error) {
-      this.say(`Couldn't look for goals in reach: ${String(error)}`);
+      this.say(
+        i18n.t("Couldn't look for goals in reach: {reason}", {
+          reason: String(error),
+        }),
+      );
     }
   }
 
@@ -1464,7 +1701,7 @@ export class App {
     const workspace = this.workspace;
     if (!plugin || !workspace) return;
     const word = view.state.wordAt(view.state.selection.main.head);
-    const name = word ? view.state.sliceDoc(word.from, word.to) : "this name";
+    const name = word ? view.state.sliceDoc(word.from, word.to) : null;
     plugin.client.sync();
     let locations: lsp.Location[] = [];
     try {
@@ -1498,14 +1735,25 @@ export class App {
     }
     if (!entries.length) {
       entries.push({
-        label: `No references to ${name} found`,
+        label:
+          name === null
+            ? i18n.t("No references to this name found")
+            : i18n.t("No references to {name} found", { name }),
         note: "",
         disabled: true,
       });
     }
     const count = entries.filter((e) => !e.disabled).length;
     this.palette.openList(
-      `${count} ${count === 1 ? "reference" : "references"} to ${name}: type to filter`,
+      name === null
+        ? i18n.t(
+            "{count, plural, one {# reference to this name: type to filter} other {# references to this name: type to filter}}",
+            { count },
+          )
+        : i18n.t(
+            "{count, plural, one {# reference to {name}: type to filter} other {# references to {name}: type to filter}}",
+            { count, name },
+          ),
       entries,
     );
   }
@@ -1567,7 +1815,20 @@ export class App {
     const path = query.slice(1).trim();
     const problem = this.newFileProblem(path);
     if (problem)
-      return [{ label: "New file", note: problem, disabled: true }];
+      return [
+        {
+          label: i18n.t(
+            "New file",
+            {},
+            {
+              comment:
+                "Palette entry, shown disabled with why the path typed can't be a new file.",
+            },
+          ),
+          note: problem,
+          disabled: true,
+        },
+      ];
     const dir = path.split("/").slice(0, -1).join("/");
     const known =
       !dir ||
@@ -1575,11 +1836,13 @@ export class App {
       !!this.workspace?.files.some((f) => f.path.startsWith(`${dir}/`));
     return [
       {
-        label: `Create ${this.shortPath(path)}`,
+        label: i18n.t("Create {path}", { path: this.shortPath(path) }),
         code: true,
         note: known
-          ? "a new file"
-          : `a new file, in a new folder ${this.shortPath(dir)}/`,
+          ? i18n.t("a new file")
+          : i18n.t("a new file, in a new folder {folder}/", {
+              folder: this.shortPath(dir),
+            }),
         run: () => void this.createFile(path),
       },
     ];
@@ -1589,16 +1852,25 @@ export class App {
   private outlineEntries(query: string): PaletteEntry[] {
     const symbols = this.currentOutline();
     if (!symbols)
-      return [{ label: "Reading the outline…", note: "", disabled: true }];
+      return [
+        { label: i18n.t("Reading the outline…"), note: "", disabled: true },
+      ];
     if (!symbols.length) {
       return [
-        { label: "Nothing declared in this file", note: "", disabled: true },
+        {
+          label: i18n.t("Nothing declared in this file"),
+          note: "",
+          disabled: true,
+        },
       ];
     }
     const entries: PaletteEntry[] = symbols.map((symbol) => ({
       label: symbol.name,
       code: true,
-      note: [symbol.detail, `line ${symbol.selection.start.line + 1}`]
+      note: [
+        symbol.detail,
+        i18n.t("line {line}", { line: symbol.selection.start.line + 1 }),
+      ]
         .filter(Boolean)
         .join(" · "),
       run: () => this.jumpToSymbol(symbol),
@@ -1638,11 +1910,11 @@ export class App {
     const symbols = this.currentOutline();
     const list = this.dom.outlineList;
     if (!symbols) {
-      list.replaceChildren(note("Reading…"));
+      list.replaceChildren(note(i18n.t("Reading…")));
       return;
     }
     if (!symbols.length) {
-      list.replaceChildren(note("Nothing declared"));
+      list.replaceChildren(note(i18n.t("Nothing declared")));
       return;
     }
     list.replaceChildren(
@@ -1735,10 +2007,16 @@ export class App {
     );
   }
 
-  private paletteEntries(query: string): PaletteEntry[] {
+  private paletteEntries(typed: string): PaletteEntry[] {
+    // A search is as typed after the slash, spaces and all.
+    const start = typed.trimStart();
+    if (start.startsWith("/")) return this.searchEntries(start.slice(1));
+    const query = typed.trim();
     if (query.startsWith("+")) return this.newFileEntries(query);
     if (query.startsWith("\\")) return this.symbolEntries(query);
     if (query.startsWith("@")) return this.outlineEntries(query);
+    if (query.startsWith("#"))
+      return this.namedEntries(query.slice(1).trim());
     const commands = this.commands();
     if (!query) return commands;
     const entries: PaletteEntry[] = [];
@@ -1748,7 +2026,10 @@ export class App {
         offset: symbol.offset,
       };
       const where = symbol.proof
-        ? `${this.shortPath(symbol.path)} · proof in ${this.shortPath(symbol.proof.path)}`
+        ? i18n.t("{path} · proof in {proof}", {
+            path: this.shortPath(symbol.path),
+            proof: this.shortPath(symbol.proof.path),
+          })
         : this.shortPath(symbol.path);
       entries.push({
         label: symbol.name,
@@ -1765,56 +2046,265 @@ export class App {
     for (const file of this.workspace?.files ?? []) {
       entries.push({
         label: this.shortPath(file.path),
-        note: "file",
+        note: i18n.t(
+          "file",
+          {},
+          {
+            comment: "Palette note: this entry is a file, to open.",
+          },
+        ),
         run: () => void this.display(file.path),
       });
     }
     entries.push(...commands);
-    return rank(query, entries, (entry) => entry.label);
+    // A command is found by its note too ("LaTeX" finds the LaTeX plugin's
+    // view); a theorem or file isn't, its note being only where it is.
+    const described = new Set(commands);
+    return rank(
+      query,
+      entries,
+      (entry) => entry.label,
+      60,
+      false,
+      (entry) => (described.has(entry) ? entry.note : undefined),
+    );
+  }
+
+  /** Palette entries for `/` queries: the lines of every file with the text. */
+  /** Palette entries for `#` queries: names in any file, the servers'. */
+  private namedEntries(query: string): PaletteEntry[] {
+    const docs = (this.workspace?.files ?? []).map((f) => f.currentDoc());
+    let named = this.named;
+    if (
+      named?.query !== query ||
+      named.docs.length !== docs.length ||
+      named.docs.some((doc, i) => doc !== docs[i])
+    ) {
+      const asking: Named = { query, docs, symbols: null };
+      named = this.named = asking;
+      const answered = (symbols: unknown) => {
+        asking.symbols = Array.isArray(symbols) ? symbols : [];
+        if (this.named === asking && this.palette.isOpen)
+          this.palette.update();
+      };
+      (this.client?.connected
+        ? this.client.request("workspace/symbol", { query })
+        : Promise.resolve([])
+      ).then(answered, () => answered([]));
+    }
+    if (!named.symbols)
+      return [{ label: i18n.t("Looking…"), note: "", disabled: true }];
+    const entries: PaletteEntry[] = named.symbols.flatMap((symbol) => {
+      const file = this.workspace?.getFile(symbol.location.uri);
+      if (!file) return [];
+      const range = "range" in symbol.location ? symbol.location.range : null;
+      const doc = file.currentDoc();
+      const from = range ? offsetOf(doc, range.start) : 0;
+      const to = range ? offsetOf(doc, range.end) : 0;
+      const where = range
+        ? `${this.shortPath(file.path)}:${range.start.line + 1}`
+        : this.shortPath(file.path);
+      return [
+        {
+          label: symbol.name,
+          code: true,
+          note: symbol.containerName
+            ? `${symbol.containerName} · ${where}`
+            : where,
+          run: () => void this.display(file.path, from, to),
+        },
+      ];
+    });
+    if (!entries.length)
+      return [
+        {
+          label: query
+            ? i18n.t("No name in any file matches")
+            : i18n.t("Nothing named in any file"),
+          note: "",
+          disabled: true,
+        },
+      ];
+    return query ? rank(query, entries, (entry) => entry.label, 60) : entries;
+  }
+
+  private searchEntries(query: string): PaletteEntry[] {
+    if (!query)
+      return [
+        {
+          label: i18n.t("Type what to find in every file"),
+          note: "",
+          disabled: true,
+        },
+      ];
+    const search = this.searchFor(query);
+    const { hits, more } = search;
+    const entries: PaletteEntry[] = hits.map((hit) => {
+      // Less its indent; and a long line cut at the left, to show its
+      // first match.
+      const indent = /^\s*/.exec(hit.text)?.[0].length ?? 0;
+      const first = (hit.matches[0]?.[0] ?? 0) - indent;
+      const cut = first > 48 ? first - 24 : 0;
+      // No more than fits: Lean0 has lines of thousands of characters,
+      // slow to lay out only to be cut off.
+      const label = cut
+        ? `…${hit.text.slice(indent + cut, indent + cut + 160)}`
+        : hit.text.slice(indent, indent + 160);
+      const shift = indent + cut - (cut ? 1 : 0);
+      const note = `${this.shortPath(hit.path)}:${hit.line}`;
+      const [from, to] = hit.matches[0] ?? [0, 0];
+      return {
+        label,
+        code: true,
+        // The matches the label shows; not the rest of a long line's.
+        marks: hit.matches.flatMap(([a, b]) =>
+          a - shift < label.length
+            ? [[a - shift, Math.min(b - shift, label.length)] as const]
+            : [],
+        ),
+        note,
+        run: () => {
+          this.lastSearch = { query, note };
+          void this.display(hit.path, hit.from + from, hit.from + to);
+        },
+      };
+    });
+    if (!search.done)
+      entries.push({ label: i18n.t("Searching…"), note: "", disabled: true });
+    else if (more)
+      entries.push({
+        label: i18n.t(
+          "{count, plural, one {and # more line} other {and # more lines}}",
+          { count: more },
+        ),
+        note: "",
+        disabled: true,
+      });
+    return entries;
+  }
+
+  /**
+   * The search for `query`: the one under way or done if it's for that
+   * and the files are as they were, else a new one, narrowing the last
+   * if it can. Whatever of it there's time for is read at once; the rest
+   * goes on a slice at a time, between whatever else the page does, until
+   * done or no longer what the palette shows.
+   */
+  private searchFor(query: string): Search {
+    const files = (this.workspace?.files ?? []).map((file) => ({
+      path: file.path,
+      doc: file.currentDoc(),
+    }));
+    const last = this.search;
+    if (
+      last?.query === query &&
+      last.files.length === files.length &&
+      last.files.every((file, i) => file.doc === files[i]?.doc)
+    ) {
+      // Left unfinished when the palette closed, say.
+      if (!last.done && this.searching !== last) this.searchOn(last);
+      return last;
+    }
+    const search = new Search(query, files, SEARCH_LIMIT, last);
+    this.search = search;
+    if (!search.step(8)) this.searchOn(search);
+    return search;
+  }
+
+  /** Go on with `search` a slice at a time, while it's what's shown. */
+  private searchOn(search: Search): void {
+    this.searching = search;
+    let shown = performance.now();
+    let listed = search.hits.length;
+    const go = () => {
+      if (this.search !== search || !this.palette.isOpen) {
+        if (this.searching === search) this.searching = null;
+        return;
+      }
+      search.step(8);
+      // Shown again when done, or (not too often) when more were found.
+      const now = performance.now();
+      if (search.done || (search.hits.length > listed && now - shown > 50)) {
+        shown = now;
+        listed = search.hits.length;
+        this.palette.update();
+      }
+      if (search.done) this.searching = null;
+      else soon(go);
+    };
+    soon(go);
+  }
+
+  /** Open the palette to search, going on from the last line chosen. */
+  private findInFiles(): void {
+    const last = this.lastSearch;
+    this.palette.open(`/${last?.query ?? ""}`, {
+      after: last?.note,
+      selectFrom: 1,
+    });
   }
 
   private commands(): PaletteEntry[] {
     const current = this.current;
     const entries: PaletteEntry[] = [
       {
-        label: "Open repository…",
-        note: "a URL, or owner/name on GitHub",
+        label: i18n.t("Open repository…"),
+        note: i18n.t("a URL, or owner/name on GitHub"),
         run: () => void this.leave(""),
       },
-      { label: "Next problem", note: "F8", run: () => this.nextProblem() },
       {
-        label: "Previous problem",
-        note: "Shift F8",
+        label: i18n.t("Next problem"),
+        note: "F8",
+        run: () => this.nextProblem(),
+      },
+      {
+        label: i18n.t("Previous problem"),
+        note: `${shiftKey()} F8`,
         run: () => this.nextProblem(false, true),
       },
       {
-        label: "Next open goal",
-        note: "or F8, once there are no problems",
+        label: i18n.t("Next open goal"),
+        note: i18n.t("or {shortcut}, once there are no problems", {
+          shortcut: "F8",
+        }),
         run: () => this.nextProblem(true),
       },
       {
-        label: "Previous open goal",
-        note: "or Shift F8, once there are no problems",
+        label: i18n.t("Previous open goal"),
+        note: i18n.t("or {shortcut}, once there are no problems", {
+          shortcut: `${shiftKey()} F8`,
+        }),
         run: () => this.nextProblem(true, true),
       },
       ...this.editorCommands(),
+      ...(this.proxy?.capabilities().workspaceSymbolProvider
+        ? [
+            {
+              label: i18n.t("Go to symbol in any file…"),
+              note: i18n.t("or type # here"),
+              run: () => setTimeout(() => this.palette.open("#"), 0),
+            },
+          ]
+        : []),
       ...this.pluginCommands(),
       {
-        label: "Insert symbol…",
-        note: "or type \\ here, or \\name in the editor",
+        label: i18n.t("Insert symbol…"),
+        note: i18n.t("or type \\ here, or \\name in the editor"),
         run: () => setTimeout(() => this.palette.open("\\"), 0),
       },
       {
-        label: this.filesVisible ? "Hide file list" : "Show file list",
-        note: isMac() ? "⌘B" : "Ctrl B",
+        label: this.filesVisible
+          ? i18n.t("Hide file list")
+          : i18n.t("Show file list"),
+        note: `${modKey()}B`,
         run: () => this.toggleFiles(),
       },
     ];
     const workspace = this.workspace;
     if (workspace && workspace.openCount() < this.proofFiles().length) {
       entries.push({
-        label: "Check every file",
-        note: "slow, and memory-hungry on large projects",
+        label: i18n.t("Check every file"),
+        note: i18n.t("slow, and memory-hungry on large projects"),
         run: () => {
           for (const file of this.proofFiles()) this.openWithServer(file);
         },
@@ -1827,41 +2317,48 @@ export class App {
     ) {
       entries.push({
         label: edits.isCreated(current.path)
-          ? "Remove this new file"
-          : "Discard edits to this file",
+          ? i18n.t("Remove this new file")
+          : i18n.t("Discard edits to this file"),
         note: this.shortPath(current.path),
         run: () => this.discard([current.path]),
       });
     }
     if (edits?.size) {
       entries.push({
-        label: "Discard all edits",
-        note: plural(edits.size, "file"),
+        label: i18n.t("Discard all edits"),
+        note: i18n.t("{count, plural, one {# file} other {# files}}", {
+          count: edits.size,
+        }),
         run: () => this.discard(edits.paths()),
       });
     }
     entries.push(
       {
-        label: "Settings…",
-        note: isMac() ? "⌘," : "Ctrl ,",
+        label: i18n.t("Find in files…"),
+        note: `${i18n.t("or type / here")} · ${modKey()}${shiftKey()} F`,
+        run: () => setTimeout(() => this.findInFiles(), 0),
+      },
+      {
+        label: i18n.t("Settings…"),
+        note: isMac() ? "⌘," : `${ctrlKey()} ,`,
         run: () => this.dom.openSettings(),
       },
       this.reloadEntry(),
       {
-        label: "New file…",
-        note: "a path makes its folders too",
+        label: i18n.t("New file…"),
+        note: i18n.t("a path makes its folders too"),
         run: () =>
           setTimeout(() => this.palette.open(this.newFileQuery()), 0),
       },
       {
-        label: "Open folder…",
-        note: "on this computer",
+        label: i18n.t("Open folder…"),
+        note: i18n.t("on this computer"),
         run: () => void this.openFolder(),
       },
       ...(this.current
         ? [
             {
-              label: "Download this file",
+              label: i18n.t("Download this file"),
               note: this.shortPath(this.current.path),
               run: () => this.download(),
             },
@@ -1874,19 +2371,39 @@ export class App {
   }
 
   private reloadEntry(): PaletteEntry {
-    const label = `Reload from ${this.source?.origin ?? "the repository"}`;
+    const origin = this.source?.origin;
+    const label = origin
+      ? i18n.t(
+          "{local, select, folder {Reload from the folder} copy {Reload from the copy} other {Reload from {origin}}}",
+          { local: this.source?.local ?? "other", origin },
+          {
+            comment:
+              "The copy: a folder's files copied into the browser. {origin} is a forge's name: GitHub, say.",
+          },
+        )
+      : i18n.t("Reload from the repository");
     const outside = this.edits?.outside.size ?? 0;
     if (outside)
       return {
         label,
-        note: `drops your edits to ${outside === 1 ? this.shortPath([...(this.edits?.outside ?? [])][0] as string) : plural(outside, "file")}, not saved`,
+        note:
+          outside === 1
+            ? i18n.t("drops your edits to {name}, not saved", {
+                name: this.shortPath(
+                  [...(this.edits?.outside ?? [])][0] as string,
+                ),
+              })
+            : i18n.t(
+                "{count, plural, one {drops your edits to # file, not saved} other {drops your edits to # files, not saved}}",
+                { count: outside },
+              ),
         run: () => this.reload(true),
       };
     return {
       label,
       note: this.source?.write
-        ? "edits are already saved"
-        : "keeps your edits",
+        ? i18n.t("edits are already saved")
+        : i18n.t("keeps your edits"),
       run: () => this.reload(),
     };
   }
@@ -1930,17 +2447,29 @@ export class App {
     if (!source) return [];
     if (!source.commits) {
       const why = source.write
-        ? "a folder's edits are saved to it: commit with your own git"
-        : `signing in to ${source.origin} isn't set up on this site`;
-      return [{ label: "Commit changes…", note: why, disabled: true }];
+        ? i18n.t("a folder's edits are saved to it: commit with your own git")
+        : i18n.t("signing in to {origin} isn't set up on this site", {
+            origin: source.origin,
+          });
+      return [
+        { label: i18n.t("Commit changes…"), note: why, disabled: true },
+      ];
     }
     // Offered once there's something to commit.
     const count = this.edits?.size ?? 0;
     if (!count) return [];
     return [
       {
-        label: "Commit changes…",
-        note: `${plural(count, "edited file")}, to ${this.snapshot?.ref ?? "the branch"}`,
+        label: i18n.t("Commit changes…"),
+        note: this.snapshot?.ref
+          ? i18n.t(
+              "{count, plural, one {# edited file, to {ref}} other {# edited files, to {ref}}}",
+              { count, ref: this.snapshot.ref },
+            )
+          : i18n.t(
+              "{count, plural, one {# edited file, to the branch} other {# edited files, to the branch}}",
+              { count },
+            ),
         run: () => void this.openCommit(),
       },
     ];
@@ -1974,7 +2503,10 @@ export class App {
       .map((path) => ({ path, label: this.shortPath(path) }));
     this.commitDialog.open(
       files,
-      `To ${this.snapshot.ref} on ${source.title}, as one commit:`,
+      i18n.t("To {ref} on {repo}, as one commit:", {
+        ref: this.snapshot.ref,
+        repo: source.title,
+      }),
     );
   }
 
@@ -2006,7 +2538,14 @@ export class App {
       console.error(error);
     }
     this.say(
-      `Committed ${plural(changes.length, "file")} to ${snapshot.ref} (${commit.slice(0, 7)})`,
+      i18n.t(
+        "{count, plural, one {Committed # file to {ref} ({commit})} other {Committed # files to {ref} ({commit})}}",
+        {
+          count: changes.length,
+          ref: snapshot.ref,
+          commit: commit.slice(0, 7),
+        },
+      ),
     );
   }
 
@@ -2084,16 +2623,18 @@ export class App {
     const busy = this.kernelWork !== null;
     return [
       {
-        label: "Check with the kernel",
+        label: i18n.t("Check with the kernel"),
         note: busy
-          ? "a check is under way"
-          : `compile ${theory} and verify it`,
+          ? i18n.t("a check is under way")
+          : i18n.t("compile {theory} and verify it", { theory }),
         disabled: busy,
         run: () => void this.runKernel(false),
       },
       {
-        label: `Download ${mmb}`,
-        note: busy ? "a check is under way" : "compiled, and verified first",
+        label: i18n.t("Download {file}", { file: mmb }),
+        note: busy
+          ? i18n.t("a check is under way")
+          : i18n.t("compiled, and verified first"),
         disabled: busy,
         run: () => void this.runKernel(true),
       },
@@ -2109,7 +2650,7 @@ export class App {
     const target = this.kernelTarget();
     if (!workspace || !target || this.kernelWork) return;
     const theory = fileName(target.root);
-    this.kernelWork = { label: `Compiling ${theory}…` };
+    this.kernelWork = { label: i18n.t("Compiling {theory}…", { theory }) };
     this.say(null);
     this.kernel ??= new Kernel();
     try {
@@ -2131,7 +2672,11 @@ export class App {
         );
       }
     } catch (error) {
-      this.say(`The kernel check failed: ${messageOf(error)}`);
+      this.say(
+        i18n.t("The kernel check failed: {reason}", {
+          reason: messageOf(error),
+        }),
+      );
     } finally {
       this.kernelWork = null;
       this.queueRepaint();
@@ -2145,7 +2690,9 @@ export class App {
     if (abandon) this.edits?.abandon();
     if (this.edits?.unsaved) {
       this.say(
-        "Some edits couldn't be saved, so Vienna is staying here: download them first, or try again.",
+        i18n.t(
+          "Some edits couldn't be saved, so Vienna is staying here: download them first, or try again.",
+        ),
       );
       return;
     }
@@ -2160,9 +2707,11 @@ export class App {
     this.filesVisible = visible;
     this.dom.workbench.classList.toggle("files-hidden", !visible);
     this.dom.filesToggle.setAttribute("aria-expanded", String(visible));
-    const label = visible ? "Hide file list" : "Show file list";
+    const label = visible
+      ? i18n.t("Hide file list")
+      : i18n.t("Show file list");
     this.dom.filesToggle.setAttribute("aria-label", label);
-    this.dom.filesToggle.title = `${label} (${isMac() ? "⌘B" : "Ctrl B"})`;
+    this.dom.filesToggle.title = withShortcut(label, `${modKey()}B`);
     if (remember && !matchMedia(NARROW).matches) {
       try {
         localStorage.setItem(FILES_KEY, String(!visible));
@@ -2197,6 +2746,18 @@ export class App {
       event.preventDefault();
       event.stopPropagation();
       this.toggleFiles();
+      return;
+    }
+    if (
+      mod &&
+      event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === "f" &&
+      this.workspace
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.findInFiles();
       return;
     }
     if (
@@ -2300,7 +2861,7 @@ export class App {
         this.checkProgress ??
         (this.awaiting.size
           ? {
-              label: "Checking files…",
+              label: i18n.t("Checking files…"),
               done: this.awaitingTotal - this.awaiting.size,
               total: this.awaitingTotal,
             }
@@ -2313,6 +2874,7 @@ export class App {
       canCommit: !!this.source?.commits,
       warning: this.warning,
       outside: this.outsideState(),
+      failure: this.plugins?.failures()[0]?.text ?? null,
       notice: this.notice,
       commit: this.snapshot?.commit || null,
     });
@@ -2334,12 +2896,36 @@ const mmbName = (root: string) => fileName(root).replace(/\.mm0$/, ".mmb");
 /** What to say about edits that no longer start from the listed version. */
 function conflictNotice(conflicts: Conflict[], origin: string): string {
   const names = conflicts.map((c) => fileName(c.path));
-  const list =
-    names.length <= 2
-      ? names.join(" and ")
-      : `${names.slice(0, 2).join(", ")} and ${plural(names.length - 2, "other")}`;
+  const [first = "", second = ""] = names;
+  const files =
+    names.length === 1
+      ? first
+      : names.length === 2
+        ? i18n.t("{first} and {second}", { first, second })
+        : i18n.t(
+            "{count, plural, one {{first}, {second} and # other} other {{first}, {second} and # others}}",
+            { count: names.length - 2, first, second },
+          );
   const gone = conflicts.every((c) => c.kind === "gone");
-  return `${list} ${gone ? "left" : "changed on"} ${origin} after you edited ${names.length === 1 ? "it" : "them"}: committing would be refused until you discard your edits${names.length === 1 ? "" : " to them"}.`;
+  if (names.length === 1)
+    return gone
+      ? i18n.t(
+          "{files} left {origin} after you edited it: committing would be refused until you discard your edits.",
+          { files, origin },
+        )
+      : i18n.t(
+          "{files} changed on {origin} after you edited it: committing would be refused until you discard your edits.",
+          { files, origin },
+        );
+  return gone
+    ? i18n.t(
+        "{files} left {origin} after you edited them: committing would be refused until you discard your edits to them.",
+        { files, origin },
+      )
+    : i18n.t(
+        "{files} changed on {origin} after you edited them: committing would be refused until you discard your edits to them.",
+        { files, origin },
+      );
 }
 
 async function mapPool<T, R>(
@@ -2361,8 +2947,35 @@ async function mapPool<T, R>(
   return results;
 }
 
-export function isMac(): boolean {
-  return /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+/** A button's tooltip: what it does, and its keyboard shortcut. */
+function withShortcut(action: string, shortcut: string): string {
+  return i18n.t(
+    "{action} ({shortcut})",
+    { action, shortcut },
+    {
+      comment:
+        "A button's tooltip: what it does, then its keyboard shortcut.",
+    },
+  );
+}
+
+/** A palette entry's label: show a plugin's view or panel, or hide it. */
+function showOrHide(open: boolean, title: string): string {
+  return open
+    ? i18n.t(
+        "Hide {title}",
+        { title },
+        {
+          comment: "Palette command; title is a plugin's view or panel.",
+        },
+      )
+    : i18n.t(
+        "Show {title}",
+        { title },
+        {
+          comment: "Palette command; title is a plugin's view or panel.",
+        },
+      );
 }
 
 function note(text: string): HTMLElement {
@@ -2383,4 +2996,39 @@ function saveDownload(name: string, bytes: Uint8Array, type: string): void {
   link.remove();
   // Long enough for the browser to have started the download.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/**
+ * Run `task` as soon as the page has seen to what's waiting (typing, say):
+ * a message to itself, without setTimeout's few milliseconds' wait.
+ */
+const soon = (() => {
+  const channel = new MessageChannel();
+  const tasks: Array<() => void> = [];
+  channel.port1.onmessage = () => tasks.shift()?.();
+  return (task: () => void) => {
+    tasks.push(task);
+    channel.port2.postMessage(null);
+  };
+})();
+
+/** The palette's "Show suggestions", at the caret in `view`. */
+function suggestionsEntry(view: EditorView): PaletteEntry {
+  return {
+    label: i18n.t("Show suggestions"),
+    note: isMac()
+      ? "⌘."
+      : i18n.t(
+          "{shortcut} or {other}",
+          {
+            shortcut: `${ctrlKey()} .`,
+            other: `${altKey()} ${enterKey()}`,
+          },
+          { comment: "Two keyboard shortcuts for the same command." },
+        ),
+    run: () => {
+      view.focus();
+      void showSuggestions(view);
+    },
+  };
 }

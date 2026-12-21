@@ -1,8 +1,10 @@
 // A plugin as a fixture repository serves it: its scripts built, and its
 // pinned resources (a compiler, a renderer, fonts, a TeX bundle) beside
-// them, plugin.json naming them there by the same hashes. The resources come from the CDN the plugin names, once, into
-// tests/e2e/.cache (by hash), so later runs need no network. So does a
-// font for the repository to carry.
+// them, plugin.json naming them there by the same hashes. The resources
+// come from the CDN the plugin names, once, into tests/e2e/.cache (by
+// hash), so later runs need no network; so does a font for the repository
+// to carry. A resource of the plugin's own, by a path beside its
+// plugin.json, is copied from there.
 
 import { mkdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
@@ -47,6 +49,15 @@ export async function pluginWithResources(
     sha256: string;
     size?: number;
   }>) {
+    // One of the plugin's own, beside its plugin.json: copied, checked.
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+      const bytes = await Bun.file(join(source, url)).arrayBuffer();
+      if ((await sha256(bytes)) !== sha)
+        throw new Error(`${url} isn't the file its plugin pins.`);
+      await Bun.write(join(dir, url), bytes);
+      resources.push({ url, sha256: sha, size });
+      continue;
+    }
     const name = basename(new URL(url).pathname);
     await Bun.write(join(dir, name), await pinned(url, sha));
     resources.push({ url: name, sha256: sha, size });

@@ -12,6 +12,7 @@ import {
   signOut,
 } from "../forge/auth";
 import { installUrl } from "../forge/source";
+import { i18n } from "../i18n";
 import type { ConfigSpec } from "../plugins/configuration";
 import {
   getSettings,
@@ -19,7 +20,7 @@ import {
   type Settings,
   updateSettings,
 } from "../settings";
-import { megabytes, plural } from "../text";
+import { megabytes } from "../text";
 import { closeOnBackdrop } from "./dialog";
 
 /** A plugin's settings, as the dialog shows them. */
@@ -173,7 +174,17 @@ export class SettingsDialog {
               }))
             : [true, false].map((b) => ({
                 value: String(b),
-                label: b ? "On" : "Off",
+                label: b
+                  ? i18n.t(
+                      "On",
+                      {},
+                      { comment: "A plugin's setting, switched on." },
+                    )
+                  : i18n.t(
+                      "Off",
+                      {},
+                      { comment: "A plugin's setting, switched off." },
+                    ),
                 title: null,
                 on: value === b,
               }));
@@ -219,25 +230,50 @@ export class SettingsDialog {
     row.className = "kept";
     const name = document.createElement("span");
     name.className = "kept-name";
-    name.textContent = "Browser cache";
-    name.title =
-      "Files downloaded for the plugin, and files it fetched, kept so they needn't be fetched again. Cleared, they're fetched again when needed.";
+    name.textContent = i18n.t("Browser cache");
+    name.title = i18n.t(
+      "Files downloaded for the plugin, and files it fetched, kept so they needn't be fetched again. Cleared, they're fetched again when needed.",
+    );
     const state = document.createElement("span");
     state.className = "kept-state";
     state.textContent = "…";
     const clear = document.createElement("button");
     clear.type = "button";
-    clear.textContent = "Clear";
+    clear.textContent = i18n.t(
+      "Clear",
+      {},
+      {
+        comment: "Button: clears what a plugin keeps in the browser.",
+      },
+    );
     clear.hidden = true;
     const show = ({ count, bytes }: { count: number; bytes: number }) => {
       state.textContent = count
-        ? `${plural(count, "file")}, ${megabytes(bytes)}`
-        : "Nothing";
+        ? i18n.t(
+            "{count, plural, one {# file, {size}} other {# files, {size}}}",
+            {
+              count,
+              size: megabytes(bytes),
+            },
+          )
+        : i18n.t(
+            "Nothing",
+            {},
+            {
+              comment: "A plugin keeps nothing in the browser.",
+            },
+          );
       clear.disabled = false;
       clear.hidden = count === 0;
     };
     void cache.size().then(show, () => {
-      state.textContent = "Unknown";
+      state.textContent = i18n.t(
+        "Unknown",
+        {},
+        {
+          comment: "How much a plugin keeps in the browser isn't known.",
+        },
+      );
     });
     clear.addEventListener("click", () => {
       clear.disabled = true;
@@ -245,7 +281,13 @@ export class SettingsDialog {
         .clear()
         .then(() => cache.size())
         .then(show, () => {
-          state.textContent = "Couldn't clear it";
+          state.textContent = i18n.t(
+            "Couldn't clear it",
+            {},
+            {
+              comment: "What a plugin keeps in the browser.",
+            },
+          );
         });
     });
     row.append(name, state, clear);
@@ -261,10 +303,12 @@ export class SettingsDialog {
     const section = document.createElement("section");
     section.className = "accounts";
     const heading = document.createElement("h3");
-    heading.textContent = "Accounts";
+    heading.textContent = i18n.t("Accounts");
     const note = document.createElement("p");
     note.className = "description";
-    note.textContent = "Sign in to open private repositories, and to commit.";
+    note.textContent = i18n.t(
+      "Sign in to open private repositories, and to commit.",
+    );
     section.append(heading, note);
     const row = (
       host: string,
@@ -306,8 +350,8 @@ export class SettingsDialog {
     for (const target of targets) {
       const signedIn = account(target.host);
       if (!signedIn) {
-        row(target.host, target.name, "Not signed in", [
-          ["Sign in", () => void beginSignIn(target.host)],
+        row(target.host, target.name, i18n.t("Not signed in"), [
+          [i18n.t("Sign in"), () => void beginSignIn(target.host)],
         ]);
         continue;
       }
@@ -315,21 +359,36 @@ export class SettingsDialog {
       row(
         target.host,
         target.name,
-        signedIn.user ? `Signed in as ${signedIn.user}` : "Signed in",
+        signedIn.user
+          ? i18n.t("Signed in as {user}", { user: signedIn.user })
+          : i18n.t("Signed in"),
         [
           ...(install
-            ? ([["Repositories", () => location.assign(install)]] as Array<
-                [string, () => void]
-              >)
+            ? ([
+                [
+                  i18n.t(
+                    "Repositories",
+                    {},
+                    {
+                      comment:
+                        "Button: choose which repositories Vienna may reach, on the forge.",
+                    },
+                  ),
+                  () => location.assign(install),
+                ],
+              ] as Array<[string, () => void]>)
             : []),
-          ["Sign out", out(target.host)],
+          [i18n.t("Sign out"), out(target.host)],
         ],
       );
     }
     for (const server of servers)
-      row(server.host, server.host, `Signed in as ${server.user}`, [
-        ["Sign out", out(server.host)],
-      ]);
+      row(
+        server.host,
+        server.host,
+        i18n.t("Signed in as {user}", { user: server.user }),
+        [[i18n.t("Sign out"), out(server.host)]],
+      );
     return section;
   }
 }

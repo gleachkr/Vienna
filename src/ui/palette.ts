@@ -2,6 +2,7 @@
 // show a fixed list for the moment (references to a name, say), filtered by
 // what's typed.
 
+import { i18n } from "../i18n";
 import { rank } from "./match";
 
 export interface PaletteEntry {
@@ -11,6 +12,8 @@ export interface PaletteEntry {
   key?: string;
   /** Set the label as code (a line of a proof, a declared name). */
   code?: boolean;
+  /** Parts of the label to set in bold (what a search found), by offset. */
+  marks?: ReadonlyArray<readonly [number, number]>;
   /** The label is a symbol to insert, set large. */
   glyph?: boolean;
   /** Shown greyed out and can't be chosen (with the note saying why). */
@@ -64,10 +67,25 @@ export class Palette {
     return !this.scrim.hidden;
   }
 
-  open(query = ""): void {
+  /**
+   * Open with `query` typed. With `after`, the entry selected is the one
+   * after the entry whose note that is, and `selectFrom` selects the
+   * query's text from there, to be typed over.
+   */
+  open(
+    query = "",
+    options: { after?: string; selectFrom?: number } = {},
+  ): void {
     this.fixed = null;
     this.input.placeholder = this.placeholder;
-    this.show(query);
+    this.show(query, options.selectFrom);
+    if (options.after !== undefined) {
+      const at = this.entries.findIndex((e) => e.note === options.after);
+      if (at >= 0) {
+        this.selected = at;
+        this.move(1);
+      }
+    }
   }
 
   /** Show `entries` until the palette closes, filtered by what's typed. */
@@ -89,7 +107,7 @@ export class Palette {
     return this.input.value.trim();
   }
 
-  private show(query: string): void {
+  private show(query: string, selectFrom?: number): void {
     if (!this.isOpen) {
       this.returnFocus = document.activeElement as HTMLElement | null;
     }
@@ -99,7 +117,8 @@ export class Palette {
     this.input.focus();
     // A query given to start from ("@", "+ dir/") is added to; anything
     // else left in the box is replaced by typing.
-    if (query) this.input.setSelectionRange(query.length, query.length);
+    if (query)
+      this.input.setSelectionRange(selectFrom ?? query.length, query.length);
     else this.input.select();
   }
 
@@ -121,7 +140,7 @@ export class Palette {
       ? query
         ? rank(query, this.fixed, (entry) => entry.key ?? entry.label)
         : this.fixed
-      : this.provide(query);
+      : this.provide(this.input.value);
     const same = was
       ? this.entries.findIndex(
           (e) => e.label === was.label && e.note === was.note && !e.disabled,
@@ -143,7 +162,7 @@ export class Palette {
         if (entry.glyph) li.classList.add("glyph");
         const label = document.createElement("span");
         label.className = "label";
-        label.textContent = entry.label;
+        label.append(...marked(entry.label, entry.marks));
         const note = document.createElement("small");
         note.textContent = entry.note;
         li.append(label, note);
@@ -155,7 +174,9 @@ export class Palette {
       li.className = "empty";
       li.setAttribute("role", "option");
       li.setAttribute("aria-disabled", "true");
-      li.textContent = `Nothing matches “${this.input.value.trim()}”.`;
+      li.textContent = i18n.t("Nothing matches “{query}”.", {
+        query: this.input.value.trim(),
+      });
       this.list.append(li);
     }
     this.paintSelection();
@@ -216,4 +237,24 @@ export class Palette {
       this.choose(this.selected);
     }
   }
+}
+
+/** `text`, with the parts `marks` gives in bold. */
+function marked(
+  text: string,
+  marks: ReadonlyArray<readonly [number, number]> = [],
+): Node[] {
+  const nodes: Node[] = [];
+  let at = 0;
+  for (const [from, to] of marks) {
+    if (from >= text.length) break;
+    if (from < at) continue;
+    if (from > at) nodes.push(document.createTextNode(text.slice(at, from)));
+    const b = document.createElement("b");
+    b.textContent = text.slice(from, to);
+    nodes.push(b);
+    at = to;
+  }
+  if (at < text.length) nodes.push(document.createTextNode(text.slice(at)));
+  return nodes;
 }

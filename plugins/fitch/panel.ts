@@ -51,9 +51,12 @@ import {
   type RuleShape,
   readFitchText,
 } from "./fitch-text";
+import { i18n, speak } from "./i18n";
 import type { FitchView, PanelMessage, StepMark } from "./view";
 
 declare const vienna: FrameVienna<unknown, unknown>;
+
+speak(vienna.locale);
 
 const post = (message: PanelMessage) => vienna.post(message);
 
@@ -339,7 +342,15 @@ const editor = new EditorView({
         ...historyKeymap,
       ]),
       EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ "aria-label": "Fitch proof" }),
+      EditorView.contentAttributes.of({
+        "aria-label": i18n.t(
+          "Fitch proof",
+          {},
+          {
+            comment: "The panel's editor, for assistive technology.",
+          },
+        ),
+      }),
       readOnly.of([]),
       theme,
       EditorView.updateListener.of((update) => {
@@ -422,7 +433,11 @@ function render(view: FitchView): void {
   title.title = view.mark?.message ?? "";
   note.hidden = !view.readOnly;
   note.textContent = view.readOnly
-    ? `Shown, not for editing here. ${view.readOnly}`
+    ? i18n.t(
+        "Shown, not for editing here. {reason}",
+        { reason: view.readOnly },
+        { comment: "A proof in the panel; reason: why it can't be edited." },
+      )
     : "";
 
   const other = shown?.name !== view.name;
@@ -457,5 +472,5 @@ function render(view: FitchView): void {
   } else editor.dispatch({ effects });
 }
 
-render({ kind: "none", message: "Put the caret in a proof." });
+render({ kind: "none", message: i18n.t("Put the caret in a proof.") });
 vienna.onMessage((message) => render(message as FitchView));

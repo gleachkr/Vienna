@@ -260,7 +260,8 @@ class ChromiumPage extends Page {
 
   protected async evaluateInFrames<T>(expression: string): Promise<T[]> {
     // Sandboxed frames run in processes of their own: targets to attach
-    // to, rather than frames in the page's tree.
+    // to, rather than frames in the page's tree. The page's, and those of
+    // windows it opened.
     const { frameTree } = await this.send<{ frameTree: FrameTree }>(
       "Page.getFrameTree",
     );
@@ -269,12 +270,18 @@ class ChromiumPage extends Page {
         targetId: string;
         type: string;
         parentFrameId?: string;
+        openerId?: string;
       }>;
     }>("Target.getTargets");
+    const parents = new Set([frameTree.frame.id]);
+    for (const target of targetInfos)
+      if (target.type === "page" && target.openerId === frameTree.frame.id)
+        parents.add(target.targetId);
     const out: T[] = [];
     for (const target of targetInfos) {
       if (target.type !== "iframe") continue;
-      if (target.parentFrameId !== frameTree.frame.id) continue;
+      if (!target.parentFrameId || !parents.has(target.parentFrameId))
+        continue;
       const { sessionId } = await this.connection.send<{ sessionId: string }>(
         "Target.attachToTarget",
         { targetId: target.targetId, flatten: true },
@@ -348,8 +355,11 @@ class ChromiumPage extends Page {
     await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
   }
 
+  /** Whether the left button is held, for moves to say so. */
+  private held = false;
+
   protected async mouse(
-    action: "move" | "click",
+    action: "move" | "click" | "down" | "up",
     x: number,
     y: number,
   ): Promise<void> {
@@ -358,18 +368,31 @@ class ChromiumPage extends Page {
         type: "mouseMoved",
         x,
         y,
+        ...(this.held ? { button: "left", buttons: 1 } : {}),
       });
       return;
     }
-    for (const type of ["mousePressed", "mouseReleased"]) {
+    const types =
+      action === "down"
+        ? ["mousePressed"]
+        : action === "up"
+          ? ["mouseReleased"]
+          : ["mousePressed", "mouseReleased"];
+    for (const type of types) {
       await this.send("Input.dispatchMouseEvent", {
         type,
         x,
         y,
         button: "left",
+        buttons: type === "mousePressed" ? 1 : 0,
         clickCount: 1,
       });
     }
+    this.held = action === "down";
+  }
+
+  async activate(): Promise<void> {
+    await this.send("Page.bringToFront");
   }
 
   async screenshot(path: string): Promise<void> {

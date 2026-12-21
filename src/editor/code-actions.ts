@@ -7,10 +7,17 @@
 // for an emoji picker. Which actions exist is entirely the server's call.
 // While a suggestion is highlighted in the menu, the lines it would change
 // are shown as they would read after it, as virtual lines (see
-// `previewField`). Adapted from Aufbau's web demo.
+// `previewField`). Adapted from Aufbau's web demo. Every file has it, for
+// the plugins' suggestions (Tinymist's in a .typ file); a theory or proof
+// file also has Vienna's own ("Fill in ?b") and the waits for a search.
 
 import { LSPPlugin } from "@codemirror/lsp-client";
-import { type EditorState, StateEffect, StateField } from "@codemirror/state";
+import {
+  type EditorState,
+  Facet,
+  StateEffect,
+  StateField,
+} from "@codemirror/state";
 import {
   Decoration,
   type EditorView,
@@ -21,6 +28,7 @@ import {
   WidgetType,
 } from "@codemirror/view";
 import type * as lsp from "vscode-languageserver-protocol";
+import { i18n } from "../i18n";
 import { offsetOf } from "../lsp/diagnostics";
 import type { ViennaWorkspace } from "../lsp/workspace";
 import { editsByUri } from "../lsp/workspace-edit";
@@ -60,7 +68,11 @@ class SearchingWidget extends WidgetType {
   toDOM() {
     const note = document.createElement("span");
     note.className = "cm-vienna-searching";
-    note.textContent = "searching…";
+    note.textContent = i18n.t(
+      "searching…",
+      {},
+      { comment: "Shown after a line while a proof search runs." },
+    );
     return note;
   }
 }
@@ -113,8 +125,16 @@ class Bulb extends WidgetType {
     bulb.className = "cm-vienna-bulb";
     const label =
       this.offer.actions.length === 1
-        ? (this.offer.actions[0]?.title ?? "Suggestion")
-        : `${this.offer.actions.length} suggestions`;
+        ? (this.offer.actions[0]?.title ??
+          i18n.t(
+            "Suggestion",
+            {},
+            { comment: "A suggested change to a proof." },
+          ))
+        : i18n.t(
+            "{count, plural, one {# suggestion} other {# suggestions}}",
+            { count: this.offer.actions.length },
+          );
     bulb.title = label;
     bulb.setAttribute("aria-label", label);
     bulb.textContent = "◆";
@@ -149,6 +169,16 @@ const offerField = StateField.define<Offer | null>({
     ),
 });
 
+/** Whether the file is a theory or proof file, Aufbau's. */
+const aufbaus = Facet.define<boolean, boolean>({
+  combine: (values) => values.some(Boolean),
+});
+
+/** A line that starts a proof search, in Aufbau's file. */
+function searching(view: EditorView, text: string): boolean {
+  return view.state.facet(aufbaus) && SEARCH_LINE.test(text);
+}
+
 const timers = new WeakMap<
   EditorView,
   { timer: number; generation: number }
@@ -161,7 +191,7 @@ function schedule(view: EditorView) {
   const line = view.state.doc.lineAt(view.state.selection.main.head);
   state.timer = window.setTimeout(
     () => void query(view, state),
-    SEARCH_LINE.test(line.text) ? SEARCH_DELAY_MS : QUERY_DELAY_MS,
+    searching(view, line.text) ? SEARCH_DELAY_MS : QUERY_DELAY_MS,
   );
 }
 
@@ -182,7 +212,7 @@ async function query(view: EditorView, state: { generation: number }) {
   // On a search line, say so if the answer is slow in coming.
   // Another file may have taken the view meanwhile (its plugins are new).
   const same = () => LSPPlugin.get(view) === plugin;
-  const searchTimer = SEARCH_LINE.test(line.text)
+  const searchTimer = searching(view, line.text)
     ? window.setTimeout(() => {
         if (!same()) return;
         view.dispatch({
@@ -217,13 +247,15 @@ async function query(view: EditorView, state: { generation: number }) {
     ? (result as SourcedAction[]).filter((action) => action?.edit)
     : [];
   // Aufbau's, then the plugins' (placed among Vienna's own).
-  const actions = withLocalActions(
-    view,
-    all.filter((a) => !a.viennaSource),
-    line.from,
-    line.text,
-    all.filter((a) => a.viennaSource),
-  );
+  const actions = view.state.facet(aufbaus)
+    ? withLocalActions(
+        view,
+        all.filter((a) => !a.viennaSource),
+        line.from,
+        line.text,
+        all.filter((a) => a.viennaSource),
+      )
+    : all;
   const current = view.state.field(offerField, false);
   if (actions.length)
     view.dispatch({ effects: setOffer.of({ actions, pos: line.to }) });
@@ -254,7 +286,17 @@ function withLocalActions(
     seen.add(name);
     const many = occurrencesIn(view.state, name, at).length > 1;
     local.push({
-      title: many ? `Fill in ${name} everywhere` : `Fill in ${name}`,
+      title: many
+        ? i18n.t(
+            "Fill in {name} everywhere",
+            { name },
+            { comment: "{name} is an unknown in a proof, like ?b." },
+          )
+        : i18n.t(
+            "Fill in {name}",
+            { name },
+            { comment: "{name} is an unknown in a proof, like ?b." },
+          ),
       command: { title: "Fill in", command: FILL_UNKNOWN, arguments: [at] },
     });
   }
@@ -298,7 +340,10 @@ class PreviewWidget extends WidgetType {
   toDOM() {
     const block = document.createElement("div");
     block.className = "cm-vienna-preview";
-    block.setAttribute("aria-label", "Preview of the highlighted suggestion");
+    block.setAttribute(
+      "aria-label",
+      i18n.t("Preview of the highlighted suggestion"),
+    );
     for (const line of this.lines) {
       const div = document.createElement("div");
       div.className = line.changed
@@ -430,7 +475,14 @@ function openMenu(
   menu.className = "vienna-menu";
   menu.tabIndex = -1;
   menu.setAttribute("role", "listbox");
-  menu.setAttribute("aria-label", "Suggestions");
+  menu.setAttribute(
+    "aria-label",
+    i18n.t(
+      "Suggestions",
+      {},
+      { comment: "The menu of suggested changes to a proof." },
+    ),
+  );
 
   let query = "";
   let shown = actions;
@@ -477,7 +529,7 @@ function openMenu(
     if (!shown.length) {
       const none = document.createElement("p");
       none.className = "vienna-menu-none";
-      none.textContent = `No matches for “${query}”`;
+      none.textContent = i18n.t("No matches for “{query}”", { query });
       menu.append(none);
     }
     highlight();
@@ -668,8 +720,10 @@ export async function showSuggestions(view: EditorView): Promise<boolean> {
   return openAtCursor(view);
 }
 
-export function codeActions() {
+/** The suggestions menu; `aufbau` for a theory or proof file. */
+export function codeActions(aufbau: boolean) {
   return [
+    aufbaus.of(aufbau),
     offerField,
     previewField,
     searchingNote,

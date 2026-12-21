@@ -39,11 +39,13 @@ export abstract class Page {
   /** Press one key, such as "Enter", "F12" or "k", with modifiers held. */
   abstract press(key: string, ...modifiers: Modifier[]): Promise<void>;
   protected abstract mouse(
-    action: "move" | "click",
+    action: "move" | "click" | "down" | "up",
     x: number,
     y: number,
   ): Promise<void>;
   abstract screenshot(path: string): Promise<void>;
+  /** Bring the page's window to the front, as a click into it would. */
+  abstract activate(): Promise<void>;
   abstract close(): Promise<void>;
 
   /** Run a function (or an expression) in the page and return its result. */
@@ -192,6 +194,16 @@ export abstract class Page {
   async hover(target: Target): Promise<void> {
     const { x, y } = await this.locate(target);
     await this.mouse("move", x, y);
+  }
+
+  /** Press the mouse on a target, move it `dx` across in steps, let go. */
+  async drag(target: Target, dx: number): Promise<void> {
+    const { x, y } = await this.locate(target);
+    await this.mouse("move", x, y);
+    await this.mouse("down", x, y);
+    for (let i = 1; i <= 5; i++)
+      await this.mouse("move", x + (dx * i) / 5, y);
+    await this.mouse("up", x + dx, y);
   }
 
   /**

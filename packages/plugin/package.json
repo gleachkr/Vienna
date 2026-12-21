@@ -6,13 +6,24 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./build": "./src/build.ts"
+    "./build": "./src/build.ts",
+    "./i18n": "./src/i18n.ts",
+    "./lingui": "./src/lingui.ts"
   },
   "bin": {
     "vienna-plugin": "./src/cli.ts"
   },
   "dependencies": {
-    "vscode-languageserver-protocol": "^3.17.5"
+    "vscode-languageserver-protocol": "^3.17.5",
+    "@lingui/core": "^6.6.0"
   },
-  "files": ["src", "README.md", "LICENSE"]
+  "files": ["src", "README.md", "LICENSE"],
+  "peerDependencies": {
+    "@lingui/conf": "^6.6.0"
+  },
+  "peerDependenciesMeta": {
+    "@lingui/conf": {
+      "optional": true
+    }
+  }
 }

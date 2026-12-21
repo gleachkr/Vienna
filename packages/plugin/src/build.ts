@@ -9,12 +9,15 @@
 // script may `import source from "./y.ts?worker"`: y.ts bundled too, as
 // text, for a worker it starts from a blob: URL (a plugin can't fetch its
 // own files). Resources plugin.json names by a relative URL are copied
-// beside it, each checked against the hash (and size) it pins.
+// beside it, each checked against the hash (and size) it pins. A plugin
+// translated with Lingui (i18n.ts, lingui.ts) has its plugin.json's words
+// put in its `translations` from its compiled catalogs, `locales/<language>/
+// messages.ts`.
 
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import type { PluginJson } from "./plugin-json";
+import { type PluginJson, pluginJsonWords } from "./plugin-json";
 
 export interface BuildOptions {
   minify?: boolean;
@@ -51,7 +54,7 @@ export async function buildPlugin(
   const json = (await Bun.file(join(dir, "plugin.json")).json()) as PluginJson;
   await mkdir(out, { recursive: true });
   const written = ["plugin.json"];
-  await Bun.write(join(out, "plugin.json"), Bun.file(join(dir, "plugin.json")));
+  await Bun.write(join(out, "plugin.json"), await builtPluginJson(dir));
   for (const script of scriptsOf(json)) {
     await mkdir(dirname(join(out, script)), { recursive: true });
     await Bun.write(join(out, script), await buildScript(dir, script, options));
@@ -102,8 +105,12 @@ async function bundle(path: string, minify: boolean): Promise<string> {
     format: "iife",
     minify,
     // A classic script can't say `import.meta`; a bundled library may
-    // (wasm-bindgen's glue, for where its module is by default).
-    define: { "import.meta.url": '"about:blank"' },
+    // (wasm-bindgen's glue, for where its module is by default). Lingui's
+    // catalogs come compiled: its message compiler stays out.
+    define: {
+      "import.meta.url": '"about:blank"',
+      "process.env.NODE_ENV": '"production"',
+    },
     plugins: [
       {
         name: "worker-source",
@@ -138,4 +145,57 @@ async function bundle(path: string, minify: boolean): Promise<string> {
   if (!result.success || !output)
     throw new Error(`Couldn't build ${entry}:\n${result.logs.join("\n")}`);
   return output.text();
+}
+
+/**
+ * The plugin.json the builder writes: as written, with `translations`
+ * filled from the plugin's catalogs, if it has any.
+ */
+export async function builtPluginJson(dir: string): Promise<string> {
+  const text = await Bun.file(join(dir, "plugin.json")).text();
+  const json = JSON.parse(text) as PluginJson;
+  const translations = await catalogTranslations(dir, json);
+  return translations
+    ? `${JSON.stringify({ ...json, translations }, null, 2)}\n`
+    : text;
+}
+
+/**
+ * plugin.json's words in each language its compiled catalogs translate
+ * them to (`locales/<language>/messages.ts`), with what plugin.json's own
+ * `translations` say kept over them; null with no catalogs.
+ */
+async function catalogTranslations(
+  dir: string,
+  json: PluginJson,
+): Promise<PluginJson["translations"] | null> {
+  const locales = await readdir(join(dir, "locales")).catch(() => []);
+  const words = pluginJsonWords(json).map((w) => w.text);
+  const out: Record<string, Record<string, string>> = {};
+  for (const locale of locales.sort()) {
+    const file = resolve(dir, "locales", locale, "messages.ts");
+    const catalog = Bun.file(file);
+    if (!(await catalog.exists())) continue;
+    // As it is now, not as a long-running process first imported it.
+    const { messages } = (await import(`${file}?${catalog.lastModified}`)) as {
+      messages: Record<string, unknown>;
+    };
+    const table: Record<string, string> = {};
+    for (const word of words) {
+      // A compiled message without placeholders: a string, or its parts.
+      const compiled = messages[word];
+      const text =
+        typeof compiled === "string"
+          ? compiled
+          : Array.isArray(compiled) &&
+              compiled.every((part) => typeof part === "string")
+            ? compiled.join("")
+            : null;
+      if (text && text !== word) table[word] = text;
+    }
+    if (Object.keys(table).length) out[locale] = table;
+  }
+  for (const [locale, table] of Object.entries(json.translations ?? {}))
+    out[locale] = { ...out[locale], ...table };
+  return Object.keys(out).length ? out : null;
 }

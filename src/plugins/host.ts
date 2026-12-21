@@ -12,6 +12,7 @@ import { LSPClient, type Transport } from "@codemirror/lsp-client";
 import type { Text } from "@codemirror/state";
 import type * as lsp from "vscode-languageserver-protocol";
 import { encodePath } from "../forge/http";
+import { i18n } from "../i18n";
 import type { Backend } from "../lsp/proxy";
 import type { ProjectFile } from "../lsp/workspace";
 import { editsByUri } from "../lsp/workspace-edit";
@@ -116,26 +117,34 @@ interface Running {
 /** Where a plugin draws: the panel beside the editor, or a view for it. */
 type Place = "panel" | "view";
 
-/** The panel on screen, or the view open (shown or not). */
+/**
+ * A panel or view open: the panel on screen, the view (shown or not), or
+ * either in a window of its own, detached. Each is open once at most.
+ */
 interface OpenFrame {
+  place: Place;
   running: Running;
   spec: PanelSpec;
   frame: PanelFrame;
-  stopTheme: () => void;
+  /** Its window, if detached. */
+  window: Window | null;
+  /** Stop following Vienna's look, and watching for the window to close. */
+  stop: () => void;
 }
 
 /** A panel a running plugin offers. */
 export interface PanelOffer {
   plugin: LoadedPlugin;
   spec: PanelSpec;
+  /** On screen beside the editor (or, a view, open in Vienna's window). */
   open: boolean;
+  /** In a window of its own. */
+  detached: boolean;
 }
 
 /** A view a running plugin offers. */
-export interface ViewOffer {
-  plugin: LoadedPlugin;
+export interface ViewOffer extends PanelOffer {
   spec: ViewSpec;
-  open: boolean;
 }
 
 export interface PluginHostOptions {
@@ -155,6 +164,11 @@ export interface PluginHostOptions {
   ask(plugins: LoadedPlugin[]): Promise<boolean>;
   /** Tell the person something (a plugin that failed, say); null clears. */
   say(message: string | null): void;
+  /**
+   * The plugins that stopped, or said they're broken (`failures`),
+   * changed: offer to restart them.
+   */
+  onFailures?(): void;
   /** Where the caret is, for a panel that follows it. */
   caret(): { uri: string; position: lsp.Position } | null;
   /**
@@ -218,14 +232,18 @@ export class PluginHost {
   /** Every plugin the manifest names that loaded, run or not. */
   private loaded: LoadedPlugin[] = [];
   private stopped = false;
-  private open: Record<Place, OpenFrame | null> = { panel: null, view: null };
+  private frames: OpenFrame[] = [];
   /** Aufbau's last report on each file, and the text it is about. */
   private checked = new Map<
     string,
     { diagnostics: lsp.Diagnostic[]; doc: Text }
   >();
-  /** The panel or view being opened, until its frame is ready. */
+  /** The panel or view being opened in Vienna's window, until it's ready. */
   private opening: Record<Place, object | null> = { panel: null, view: null };
+  /** The detached ones being opened, by spec. */
+  private detaching = new Set<PanelSpec>();
+  /** Plugins that stopped, or said they're broken: what to say of each. */
+  private failed = new Map<LoadedPlugin, string>();
 
   constructor(
     /** The repository's key, which consent is recorded under. */
@@ -250,7 +268,10 @@ export class PluginHost {
       plugins.map((ref) =>
         load(ref).catch((error: unknown) => {
           this.options.say(
-            `Couldn't load the plugin "${ref.name}": ${messageOf(error)}`,
+            i18n.t('Couldn\'t load the plugin "{name}": {reason}', {
+              name: ref.name,
+              reason: messageOf(error),
+            }),
           );
           return null;
         }),
@@ -281,6 +302,37 @@ export class PluginHost {
     );
   }
 
+  /**
+   * The plugins that stopped on their own, or said they're broken
+   * (`vienna/failed`), and what to say of each: to be restarted, or the
+   * news dismissed.
+   */
+  failures(): Array<{ plugin: LoadedPlugin; text: string }> {
+    return [...this.failed].map(([plugin, text]) => ({ plugin, text }));
+  }
+
+  /** A plugin broken: said, to be restarted if the person wants. */
+  private fail(plugin: LoadedPlugin, text: string): void {
+    this.failed.set(plugin, text);
+    this.options.onFailures?.();
+  }
+
+  /** The news of a plugin's failure, set aside. */
+  dismiss(plugin: LoadedPlugin): void {
+    if (this.failed.delete(plugin)) this.options.onFailures?.();
+  }
+
+  /**
+   * Run a plugin afresh: stopped, if it still runs (broken), then started
+   * again, in a new worker, as if just allowed.
+   */
+  async restart(plugin: LoadedPlugin): Promise<void> {
+    this.dismiss(plugin);
+    const running = this.running.find((r) => r.loaded === plugin);
+    if (running) this.halt(running);
+    if (this.startable(plugin)) await this.launch(plugin);
+  }
+
   /** Change the answer for these plugins, starting or stopping them. */
   async decide(plugins: LoadedPlugin[], allowed: boolean): Promise<void> {
     // Every answer first: a later decision, made while these start, then
@@ -289,6 +341,7 @@ export class PluginHost {
       recordAnswer(this.repo, plugin.ref.descriptor, plugin.hash, allowed);
     for (const plugin of plugins) {
       const running = this.running.find((r) => r.loaded === plugin);
+      if (!allowed) this.dismiss(plugin);
       if (!allowed && running) this.halt(running);
       // One starting stops itself, seeing the answer changed.
       if (allowed && this.startable(plugin)) await this.launch(plugin);
@@ -326,7 +379,16 @@ export class PluginHost {
         ({ loaded, total }) => {
           downloaded = true;
           this.options.say(
-            `Downloading ${title}'s files: ${total === null ? megabytes(loaded) : `${megabytes(loaded, false)} of ${megabytes(total)}`}…`,
+            total === null
+              ? i18n.t("Downloading {title}'s files: {loaded}…", {
+                  title,
+                  loaded: megabytes(loaded),
+                })
+              : i18n.t("Downloading {title}'s files: {loaded} of {total}…", {
+                  title,
+                  loaded: megabytes(loaded, false),
+                  total: megabytes(total),
+                }),
           );
         },
       );
@@ -345,7 +407,12 @@ export class PluginHost {
       }
     } catch (error) {
       if (this.wanted(plugin))
-        this.options.say(`Couldn't start ${title}: ${messageOf(error)}`);
+        this.options.say(
+          i18n.t("Couldn't start {title}: {reason}", {
+            title,
+            reason: messageOf(error),
+          }),
+        );
       return;
     }
     // Its handlers need the record, which needs the client.
@@ -355,41 +422,7 @@ export class PluginHost {
       initializationOptions: ref.settings ?? undefined,
       timeout: REQUEST_TIMEOUT_MS,
       // Answered in `answering`, and sent from `setSetting`.
-      extensions: [
-        {
-          clientCapabilities: {
-            workspace: {
-              configuration: true,
-              didChangeConfiguration: { dynamicRegistration: false },
-              semanticTokens: { refreshSupport: true },
-            },
-            textDocument: {
-              // A plugin may offer these later (see registration.ts).
-              ...Object.fromEntries(
-                Object.keys(REGISTERABLE).map((method) => [
-                  method.slice("textDocument/".length),
-                  { dynamicRegistration: true },
-                ]),
-              ),
-              completion: {
-                completionItem: {
-                  snippetSupport: false,
-                  documentationFormat: ["plaintext"],
-                },
-                contextSupport: true,
-              },
-              semanticTokens: {
-                requests: { full: true },
-                tokenTypes: [],
-                tokenModifiers: [],
-                formats: ["relative"],
-                multilineTokenSupport: false,
-                overlappingTokenSupport: false,
-              },
-            },
-          },
-        },
-      ],
+      extensions: [{ clientCapabilities: CLIENT_CAPABILITIES }],
       workspace: (client) =>
         new PluginWorkspace(client, this.options.project, (path) =>
           matchesGlobs(path, descriptor.files),
@@ -402,7 +435,30 @@ export class PluginHost {
         },
         "window/showMessage": (_client, params) => {
           const message = (params as lsp.ShowMessageParams).message;
-          this.options.say(`${title}: ${message}`);
+          this.options.say(
+            i18n.t(
+              "{title}: {message}",
+              { title, message },
+              {
+                comment:
+                  "A plugin's (or its panel's) name, then what it says or what went wrong.",
+              },
+            ),
+          );
+          return true;
+        },
+        // Running, but broken (its WebAssembly crashed, say): Vienna
+        // offers to restart it.
+        "vienna/failed": (_client, params) => {
+          const message = (params as { message?: unknown } | null)?.message;
+          if (running && this.running.includes(running))
+            this.fail(
+              plugin,
+              i18n.t("{title}: {message}", {
+                title,
+                message: String(message ?? ""),
+              }),
+            );
           return true;
         },
         "vienna/panel/message": (_client, params) => {
@@ -428,7 +484,12 @@ export class PluginHost {
     record.backend = this.backendOf(record);
     running = record;
     sandbox.onFailure = (message) => {
-      this.options.say(`${title} stopped: ${message}`);
+      // Stopped, if it's this one that runs: Vienna offers to restart it.
+      if (this.running.includes(record))
+        this.fail(
+          plugin,
+          i18n.t("{title} stopped: {message}", { title, message }),
+        );
       this.halt(record);
     };
     this.running.push(record);
@@ -439,7 +500,12 @@ export class PluginHost {
       await record.client.initializing;
     } catch (error) {
       if (this.running.includes(record))
-        this.options.say(`${title} didn't start: ${messageOf(error)}`);
+        this.options.say(
+          i18n.t("{title} didn't start: {reason}", {
+            title,
+            reason: messageOf(error),
+          }),
+        );
       this.halt(record);
       return;
     }
@@ -558,7 +624,7 @@ export class PluginHost {
       }
     });
     return {
-      send: (message) => sandbox.send(message),
+      send: (message) => sandbox.send(initializing(message)),
       subscribe: (handler) => handlers.add(handler),
       unsubscribe: (handler) => handlers.delete(handler),
     };
@@ -771,15 +837,22 @@ export class PluginHost {
 
   private offers(place: Place): PanelOffer[] {
     const out = [];
-    const open = this.open[place];
     for (const running of this.running)
-      for (const spec of specsOf(running.loaded, place))
+      for (const spec of specsOf(running.loaded, place)) {
+        const open = this.frames.find((f) => f.spec === spec);
         out.push({
           plugin: running.loaded,
           spec,
-          open: open?.running === running && open.spec === spec,
+          open: !!open && !open.window,
+          detached: !!open?.window,
         });
+      }
     return out;
+  }
+
+  /** The panel or view open in Vienna's window, if any. */
+  private docked(place: Place): OpenFrame | null {
+    return this.frames.find((f) => f.place === place && !f.window) ?? null;
   }
 
   /** Show a plugin's panel in `parent`, closing the one there was. */
@@ -800,26 +873,82 @@ export class PluginHost {
     return this.openFrame("view", plugin, spec, parent);
   }
 
+  /**
+   * Move the panel or view open in Vienna's window to `window`, opened
+   * for it, into `parent` there. It starts again there: its frame can't
+   * be moved whole, so the plugin is told it closed, then opened.
+   */
+  async detach(
+    place: Place,
+    window: Window,
+    parent: HTMLElement,
+  ): Promise<void> {
+    const open = this.docked(place);
+    if (!open) {
+      window.close();
+      return;
+    }
+    this.closeFrame(open, true);
+    await this.openFrame(
+      place,
+      open.running.loaded,
+      open.spec,
+      parent,
+      window,
+    );
+  }
+
+  /** Close a detached panel or view, and its window. */
+  closeDetached(spec: PanelSpec): void {
+    const open = this.frames.find((f) => f.spec === spec && f.window);
+    if (open) this.closeFrame(open, true);
+  }
+
+  /** Bring a detached panel or view's window to the front. */
+  focusDetached(spec: PanelSpec): void {
+    this.frames.find((f) => f.spec === spec)?.window?.focus();
+  }
+
+  /** Close every detached window: Vienna's is going. */
+  closeAllDetached(): void {
+    for (const open of this.frames.filter((f) => f.window))
+      this.closeFrame(open, false);
+  }
+
   private async openFrame(
     place: Place,
     plugin: LoadedPlugin,
     spec: PanelSpec,
     parent: HTMLElement,
+    window: Window | null = null,
   ): Promise<void> {
-    const closed = () =>
-      place === "panel"
-        ? this.options.onPanelClosed()
-        : this.options.onViewClosed();
+    const closed = () => {
+      if (window) window.close();
+      else if (place === "panel") this.options.onPanelClosed();
+      else this.options.onViewClosed();
+    };
     const running = this.running.find((r) => r.loaded === plugin);
     const code = codeOf(plugin, place).get(spec.id);
-    if (!running || code === undefined) {
-      this.closeFrame(place, false);
+    const elsewhere = this.frames.find((f) => f.spec === spec);
+    if (!running || code === undefined || this.detaching.has(spec)) {
+      if (!window) this.closeDocked(place, false);
       closed();
       return;
     }
-    this.closeFrame(place, false);
+    // Open once: from where it was, it comes here.
+    if (elsewhere) this.closeFrame(elsewhere, false);
     const token = {};
-    this.opening[place] = token;
+    if (window) this.detaching.add(spec);
+    else {
+      this.closeDocked(place, false);
+      this.opening[place] = token;
+    }
+    const ready = () =>
+      window ? this.detaching.has(spec) : this.opening[place] === token;
+    const done = () => {
+      if (window) this.detaching.delete(spec);
+      else if (this.opening[place] === token) this.opening[place] = null;
+    };
     const title = plugin.descriptor.title;
     let frame: PanelFrame;
     try {
@@ -827,35 +956,70 @@ export class PluginHost {
         parent,
         code,
         plugin.descriptor.network,
-        `${spec.title} (${title} plugin)`,
-        place === "view" ? this.options.viewLayout() : { split: false },
+        i18n.t(
+          "{panel} ({title} plugin)",
+          { panel: spec.title, title },
+          {
+            comment: "A panel's title, then the plugin's name.",
+          },
+        ),
+        this.layoutFor(place, window),
       );
     } catch (error) {
-      this.options.say(`Couldn't open ${spec.title}: ${messageOf(error)}`);
-      if (this.opening[place] === token) this.opening[place] = null;
-      closed();
+      this.options.say(
+        i18n.t("Couldn't open {title}: {reason}", {
+          title: spec.title,
+          reason: messageOf(error),
+        }),
+      );
+      if (ready()) closed();
+      done();
       return;
     }
-    if (this.opening[place] !== token || !this.running.includes(running)) {
+    if (!ready() || !this.running.includes(running) || window?.closed) {
       frame.close();
+      if (ready()) closed();
+      done();
       return;
     }
-    this.opening[place] = null;
+    done();
+    const stopTheme = onThemeChange(() => frame.setTheme(currentTheme()));
+    // A window closed by the person closes what's in it.
+    const watch = window
+      ? setInterval(() => {
+          if (window.closed) this.closeFrame(open, false);
+        }, 500)
+      : 0;
     const open: OpenFrame = {
+      place,
       running,
       spec,
       frame,
-      stopTheme: onThemeChange(() => frame.setTheme(currentTheme())),
+      window,
+      stop: () => {
+        stopTheme();
+        clearInterval(watch);
+      },
     };
-    this.open[place] = open;
+    this.frames.push(open);
     frame.onMessage = (message) =>
       running.client.notification(`vienna/${place}/message`, {
         [place]: spec.id,
         message,
       });
     frame.onFailure = (message) =>
-      this.options.say(`${spec.title}: ${message}`);
-    if (place === "view") frame.onEscape = () => this.options.leaveView();
+      this.options.say(
+        i18n.t(
+          "{title}: {message}",
+          { title: spec.title, message },
+          {
+            comment:
+              "A plugin's (or its panel's) name, then what it says or what went wrong.",
+          },
+        ),
+      );
+    if (place === "view" && !window)
+      frame.onEscape = () => this.options.leaveView();
     running.client.notification(`vienna/${place}/didOpen`, {
       [place]: spec.id,
     });
@@ -865,35 +1029,48 @@ export class PluginHost {
     if (caret) this.caretTo(running, caret.uri, caret.position);
   }
 
+  private layoutFor(place: Place, window: Window | null): FrameLayout {
+    if (window) return { split: false, detached: true };
+    return place === "view" ? this.options.viewLayout() : { split: false };
+  }
+
   /** Close the panel on screen, if any. */
   closePanel(tell = true): void {
-    this.closeFrame("panel", tell);
+    this.closeDocked("panel", tell);
   }
 
   /** Tell the open view how it's placed now. */
   setViewLayout(layout: FrameLayout): void {
-    this.open.view?.frame.setLayout(layout);
+    this.docked("view")?.frame.setLayout(layout);
   }
 
   /** Close the view, if one is open. */
   closeView(tell = true): void {
-    this.closeFrame("view", tell);
+    this.closeDocked("view", tell);
   }
 
-  private closeFrame(place: Place, tell: boolean): void {
+  private closeDocked(place: Place, tell: boolean): void {
     this.opening[place] = null;
-    const open = this.open[place];
-    if (!open) return;
-    this.open[place] = null;
-    open.stopTheme();
+    const open = this.docked(place);
+    if (open) this.closeFrame(open, tell);
+  }
+
+  /**
+   * Close a frame and tell its plugin; `tell`, say so to Vienna (or close
+   * its window).
+   */
+  private closeFrame(open: OpenFrame, tell: boolean): void {
+    if (!this.frames.includes(open)) return;
+    this.frames = this.frames.filter((f) => f !== open);
+    open.stop();
     open.frame.close();
     if (open.running.client.connected)
-      open.running.client.notification(`vienna/${place}/didClose`, {
-        [place]: open.spec.id,
+      open.running.client.notification(`vienna/${open.place}/didClose`, {
+        [open.place]: open.spec.id,
       });
-    if (!tell) return;
-    if (place === "panel") this.options.onPanelClosed();
-    else this.options.onViewClosed();
+    if (open.window) open.window.close();
+    else if (tell && open.place === "panel") this.options.onPanelClosed();
+    else if (tell) this.options.onViewClosed();
   }
 
   /** A message from a plugin, for its panel or view if it is open. */
@@ -902,22 +1079,23 @@ export class PluginHost {
       string,
       unknown
     >;
-    const open = this.open[place];
-    if (open && open.running === running && open.spec.id === id)
-      open.frame.post(message ?? null);
+    for (const open of this.frames)
+      if (
+        open.place === place &&
+        open.running === running &&
+        open.spec.id === id
+      )
+        open.frame.post(message ?? null);
   }
 
   /**
-   * The caret moved: tell the plugin whose panel is open, once it has the
-   * text the position is in.
+   * The caret moved: tell each plugin with a panel or view open, once it
+   * has the text the position is in.
    */
   caret(uri: string, position: lsp.Position): void {
-    const panel = this.open.panel?.running;
-    const view = this.open.view?.running;
-    if (panel) this.caretTo(panel, uri, position);
-    if (view && view !== panel) this.caretTo(view, uri, position);
+    for (const running of new Set(this.frames.map((f) => f.running)))
+      this.caretTo(running, uri, position);
   }
-
   private caretTo(
     running: Running,
     uri: string,
@@ -1109,7 +1287,17 @@ export class PluginHost {
               .request("workspace/executeCommand", { command, arguments: [] })
               .catch((error: unknown) =>
                 this.options.say(
-                  `${running.loaded.descriptor.title}: ${messageOf(error)}`,
+                  i18n.t(
+                    "{title}: {message}",
+                    {
+                      title: running.loaded.descriptor.title,
+                      message: messageOf(error),
+                    },
+                    {
+                      comment:
+                        "A plugin's (or its panel's) name, then what it says or what went wrong.",
+                    },
+                  ),
                 ),
               )
               .finally(() => running.commanding--);
@@ -1122,8 +1310,8 @@ export class PluginHost {
 
   private halt(running: Running): void {
     if (!this.running.includes(running)) return;
-    if (this.open.panel?.running === running) this.closePanel();
-    if (this.open.view?.running === running) this.closeView();
+    for (const open of this.frames.filter((f) => f.running === running))
+      this.closeFrame(open, true);
     this.running = this.running.filter((r) => r !== running);
     const { client, sandbox } = running;
     if (client.connected) {
@@ -1155,12 +1343,20 @@ export class PluginHost {
 async function load(ref: PluginRef): Promise<LoadedPlugin> {
   const response = await fetch(ref.descriptor);
   if (!response.ok)
-    throw new Error(`${ref.descriptor} answered ${response.status}.`);
+    throw new Error(
+      i18n.t("{url} answered {status}.", {
+        url: ref.descriptor,
+        status: response.status,
+      }),
+    );
   const descriptorText = await response.text();
   const descriptor = parseDescriptor(descriptorText, ref.name);
   const main = new URL(descriptor.main, ref.descriptor).href;
   const code = await fetch(main);
-  if (!code.ok) throw new Error(`${main} answered ${code.status}.`);
+  if (!code.ok)
+    throw new Error(
+      i18n.t("{url} answered {status}.", { url: main, status: code.status }),
+    );
   const codeText = await code.text();
   const scripts = async (specs: readonly PanelSpec[]) => {
     const out = new Map<string, string>();
@@ -1168,7 +1364,12 @@ async function load(ref: PluginRef): Promise<LoadedPlugin> {
       const url = new URL(spec.main, ref.descriptor).href;
       const response = await fetch(url);
       if (!response.ok)
-        throw new Error(`${url} answered ${response.status}.`);
+        throw new Error(
+          i18n.t("{url} answered {status}.", {
+            url,
+            status: response.status,
+          }),
+        );
       out.set(spec.id, await response.text());
     }
     return out;
@@ -1207,3 +1408,80 @@ const specsOf = (plugin: LoadedPlugin, place: Place) =>
 
 const codeOf = (plugin: LoadedPlugin, place: Place) =>
   place === "panel" ? plugin.panelCode : plugin.viewCode;
+
+/**
+ * What a plugin's client says it can do, beyond lsp-client's own: answer
+ * `workspace/configuration`, take features registered later, plain text
+ * for completions' documentation, semantic tokens whole.
+ */
+const CLIENT_CAPABILITIES: lsp.ClientCapabilities = {
+  workspace: {
+    configuration: true,
+    didChangeConfiguration: { dynamicRegistration: false },
+    semanticTokens: { refreshSupport: true },
+    ...registerable("workspace/"),
+  },
+  textDocument: {
+    ...registerable("textDocument/"),
+    completion: {
+      completionItem: {
+        snippetSupport: false,
+        documentationFormat: ["plaintext"],
+      },
+      contextSupport: true,
+    },
+    semanticTokens: {
+      requests: { full: true },
+      tokenTypes: [],
+      tokenModifiers: [],
+      formats: ["relative"],
+      multilineTokenSupport: false,
+      overlappingTokenSupport: false,
+    },
+  },
+};
+
+/**
+ * `initialize`, as a plugin should have it: with the person's language
+ * (`locale`), which lsp-client doesn't send, for a plugin to speak it too,
+ * if it can; and with CLIENT_CAPABILITIES' lists as they are. lsp-client
+ * merges a list with its own as if both were objects, by index
+ * (`documentationFormat` comes out `{"0": "plaintext", "1": "plaintext"}`),
+ * which a server that reads LSP strictly (TexLab) refuses.
+ */
+export function initializing(message: string): string {
+  if (!message.includes('"initialize"')) return message;
+  const value = JSON.parse(message);
+  if (value.method !== "initialize") return message;
+  value.params = { ...value.params, locale: i18n.locale };
+  if (value.params.capabilities)
+    listsOf(CLIENT_CAPABILITIES, value.params.capabilities);
+  return JSON.stringify(value);
+}
+
+/** `into`'s values where `from` has a list: `from`'s list. */
+function listsOf(from: object, into: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(from)) {
+    if (Array.isArray(value)) into[key] = value;
+    else if (value && typeof value === "object") {
+      const inner = into[key];
+      if (inner && typeof inner === "object" && !Array.isArray(inner))
+        listsOf(value, inner as Record<string, unknown>);
+    }
+  }
+}
+
+/**
+ * The features under `prefix` a plugin may offer later (registration.ts),
+ * as client capabilities.
+ */
+function registerable(prefix: string): Record<string, object> {
+  return Object.fromEntries(
+    Object.keys(REGISTERABLE)
+      .filter((method) => method.startsWith(prefix))
+      .map((method) => [
+        method.slice(prefix.length),
+        { dynamicRegistration: true },
+      ]),
+  );
+}

@@ -12,7 +12,7 @@
 //
 // Over the channel to the frame:
 //
-//   Vienna -> frame: { code, port, theme, fonts, layout } once, then on
+//   Vienna -> frame: { code, port, theme, fonts, layout, locale } once, then on
 //                    `port`: { message } | { theme } | { layout }
 //   frame -> Vienna, on `port`: { message } | { error } | { escape }
 //                               | { shortcut }
@@ -27,10 +27,14 @@
 //   vienna.post(message)      to the worker, as vienna/panel/message
 //   vienna.onMessage(listener) from it; messages sent before a listener
 //                              is added wait for the first one
-//   vienna.layout             how the frame is placed: `{ split }`, a
-//                              view side by side with the editor
+//   vienna.layout             how the frame is placed: `{ split,
+//                              detached }`, a view side by side with the
+//                              editor, or either in a window of its own
 //   vienna.onLayout(listener) told when that changes
+//   vienna.locale             the person's language, as Vienna's
+//                              (`en`, `de`), and the page's lang
 
+import { i18n } from "../i18n";
 import { connectSources } from "./sandbox";
 
 /** Vienna's colours and type, as CSS variables, for a panel to use. */
@@ -136,7 +140,11 @@ export function viennaFonts(): Promise<FontData[]> {
   return fonts;
 }
 
-function frameDocument(network: readonly string[]): string {
+/** The frame's document: its policy, its style, the script that starts it. */
+export function frameDocument(
+  network: readonly string[],
+  detached: boolean,
+): string {
   const policy = [
     "default-src 'none'",
     "script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'",
@@ -159,8 +167,12 @@ body {
 <script>
 addEventListener("message", function start(event) {
   // Only Vienna's message starts it: another frame could post first.
-  if (event.source !== parent) return;
+  // Vienna's window is its parent, or, detached, its window's opener (and
+  // only then: docked, the opener is whatever page opened Vienna).
+  if (event.source !== (${detached ? "parent.opener" : "parent"})) return;
   const { code, port, theme, fonts } = event.data || {};
+  const locale = String(event.data.locale || "en");
+  document.documentElement.lang = locale;
   if (typeof code !== "string" || !port) return;
   removeEventListener("message", start);
   let layout = event.data.layout || { split: false };
@@ -193,6 +205,7 @@ addEventListener("message", function start(event) {
     get layout() {
       return layout;
     },
+    locale,
     onLayout(listener) {
       layoutListeners.add(listener);
       return () => layoutListeners.delete(listener);
@@ -213,7 +226,7 @@ addEventListener("message", function start(event) {
   addEventListener("keydown", (e) => {
     if (e.defaultPrevented) return;
     if (e.key === "Escape") port.postMessage({ escape: true });
-    else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && ${JSON.stringify(SHORTCUTS)}.includes(e.key)) {
+    else if ((e.ctrlKey || e.metaKey) && !e.altKey && ${JSON.stringify(SHORTCUTS)}.includes(e.key)) {
       e.preventDefault();
       port.postMessage({ shortcut: { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey } });
     }
@@ -225,8 +238,11 @@ addEventListener("message", function start(event) {
 </script>`;
 }
 
-/** Vienna's own keys, with Ctrl or Cmd: the palette, the settings. */
-const SHORTCUTS = ["k", "p", ","];
+/**
+ * Vienna's own keys, with Ctrl or Cmd: the palette, the settings, and
+ * (with Shift, so capital) finding in files.
+ */
+const SHORTCUTS = ["k", "p", ",", "F"];
 
 /** A shortcut pressed in a frame, as if pressed in Vienna. */
 function shortcut(key: unknown): void {
@@ -248,9 +264,13 @@ function shortcut(key: unknown): void {
   );
 }
 
-/** How a frame is placed: a view beside the editor, or in its place. */
+/**
+ * How a frame is placed: a view beside the editor, or in its place; or
+ * either, detached, in a window of its own.
+ */
 export interface FrameLayout {
   split: boolean;
+  detached?: boolean;
 }
 
 export interface PanelFrame {
@@ -278,7 +298,7 @@ export async function openPanelFrame(
   frame.setAttribute("sandbox", "allow-scripts");
   frame.className = "plugin-panel-frame";
   frame.title = title;
-  frame.srcdoc = frameDocument(network);
+  frame.srcdoc = frameDocument(network, !!layout.detached);
   const loaded = new Promise<void>((resolve) =>
     frame.addEventListener("load", () => resolve(), { once: true }),
   );
@@ -312,7 +332,8 @@ export async function openPanelFrame(
     if (data && "message" in data) panel.onMessage?.(data.message);
     else if (data?.error !== undefined) panel.onFailure?.(String(data.error));
     else if (data?.escape) panel.onEscape?.();
-    else if (data?.shortcut) shortcut(data.shortcut);
+    // Not from a window of its own: Vienna's palette would open unseen.
+    else if (data?.shortcut && !layout.detached) shortcut(data.shortcut);
   };
   // Copies, so the cached fonts stay whole for the next panel.
   const fontCopies = fontData.map((f) => ({ ...f, data: f.data.slice(0) }));
@@ -323,6 +344,7 @@ export async function openPanelFrame(
       theme: currentTheme(),
       fonts: fontCopies,
       layout,
+      locale: i18n.locale,
     },
     "*",
     [channel.port2, ...fontCopies.map((f) => f.data)],

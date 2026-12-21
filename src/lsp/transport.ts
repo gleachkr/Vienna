@@ -14,6 +14,7 @@
 // app's bundle never has to carry the 20 MB server.
 
 import type { Transport } from "@codemirror/lsp-client";
+import { i18n } from "../i18n";
 import { LSP_VENDOR_PATH } from "./vendor-path";
 
 /** A file the server reads as from a disk: one no open document stands for. */
@@ -54,6 +55,9 @@ export function startLanguageServer(
   workerUrl = new URL(`${LSP_VENDOR_PATH}worker.js`, document.baseURI),
 ): WorkerTransport {
   const worker = new Worker(workerUrl, { type: "module" });
+  // The engine's diagnostics in the person's language, where it has it
+  // ("en", "de"); any other it ignores, staying English.
+  worker.postMessage({ type: "locale", locale: i18n.locale });
   const handlers = new Set<(message: string) => void>();
   let resolveReady!: () => void;
   let rejectReady!: (error: Error) => void;
@@ -88,10 +92,14 @@ export function startLanguageServer(
     else rejectReady(error);
   };
   worker.addEventListener("error", (event) => {
-    fail(new Error(event.message || "The language server failed."));
+    fail(new Error(event.message || i18n.t("The language server failed.")));
   });
   worker.addEventListener("messageerror", () => {
-    fail(new Error("A message from the language server couldn't be read."));
+    fail(
+      new Error(
+        i18n.t("A message from the language server couldn't be read."),
+      ),
+    );
   });
 
   const transport: WorkerTransport = {

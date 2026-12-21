@@ -22,6 +22,7 @@ import {
 import type { AufBlock, AufLine } from "@aufbau/vienna-project/auf";
 import type { RuleShape } from "./fitch-text";
 import type { Spelling } from "./forward";
+import { i18n } from "./i18n";
 
 /** What a theory must declare for a Fitch view, by role. */
 export interface FitchRoles {
@@ -236,12 +237,29 @@ function readSequent(
     sort: roles.judgement,
   });
   if (!result.ok)
-    return result.diagnostics[0]?.message ?? "The statement can't be read.";
+    return (
+      result.diagnostics[0]?.message ??
+      i18n.t(
+        "The statement can't be read.",
+        {},
+        {
+          comment: "A proof line's statement, its math.",
+        },
+      )
+    );
   const term = result.term;
+  const notSequent = () =>
+    i18n.t(
+      "The statement isn't a sequent.",
+      {},
+      {
+        comment: "A proof line's statement, its math: not of the form Γ ⊢ φ.",
+      },
+    );
   if (term.kind !== "app" || term.term !== roles.turnstile)
-    return "The statement isn't a sequent.";
+    return notSequent();
   const [context, formula] = term.args;
-  if (!context || !formula) return "The statement isn't a sequent.";
+  if (!context || !formula) return notSequent();
   const members = contextMembers(language, roles, context);
   const key = (t: Term) => printTerm(language, t, "engine");
   return {

@@ -1,6 +1,8 @@
 // Ranking for the search palette. A query matches a label when its
 // characters appear in order; exact names beat prefixes, prefixes beat
-// substrings, and substrings beat scattered matches.
+// substrings, and substrings beat scattered matches. An item may also be
+// found by its description, where the query starts a word, ranking below
+// any substring of a label.
 
 export function score(
   query: string,
@@ -31,16 +33,35 @@ export function score(
   return i === q.length ? 200 - gaps * 10 - l.length / 10 : null;
 }
 
+/** Where a query starts a word of a description: no scattered matches. */
+export function describedScore(query: string, text: string): number | null {
+  const q = query.toLowerCase();
+  const t = text.toLowerCase();
+  if (!q) return 0;
+  for (let at = t.indexOf(q); at >= 0; at = t.indexOf(q, at + 1))
+    if (!/[\p{L}\p{N}]/u.test(t[at - 1] ?? "")) return 300 - at / 100;
+  return null;
+}
+
 export function rank<T>(
   query: string,
   items: readonly T[],
   label: (item: T) => string,
   limit = 60,
   caseSensitive = false,
+  description?: (item: T) => string | undefined,
 ): T[] {
   const scored: Array<{ item: T; s: number; index: number }> = [];
   items.forEach((item, index) => {
-    const s = score(query, label(item), caseSensitive);
+    const byLabel = score(query, label(item), caseSensitive);
+    const text = description?.(item);
+    const byText = text ? describedScore(query, text) : null;
+    const s =
+      byLabel === null
+        ? byText
+        : byText === null
+          ? byLabel
+          : Math.max(byLabel, byText);
     if (s !== null) scored.push({ item, s, index });
   });
   scored.sort((a, b) => b.s - a.s || a.index - b.index);

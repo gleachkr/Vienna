@@ -131,7 +131,7 @@
             # Update when bun.lock changes: set it to pkgs.lib.fakeHash,
             # build, and take the hash Nix says it got (left as it was,
             # Nix may reuse what it has under the old one).
-            hash = "sha256-LP0mupv06kugDIPlZUkygyo6Q5OnHFeg0hoitlBx4qs=";
+            hash = "sha256-lzk14x0mF6XfCjFfApkt/GfS+BljUMKxAebeaoFORLs=";
           };
         in
         {

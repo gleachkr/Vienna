@@ -1,6 +1,6 @@
 import "./fonts.css";
 import "./style.css";
-import { App, FRESH_KEY, isMac } from "./app";
+import { App, FRESH_KEY } from "./app";
 import {
   account,
   beginSignIn,
@@ -22,15 +22,24 @@ import {
 import { ForgeError, useMirror } from "./forge/http";
 import { installUrl, remoteSource, type Source } from "./forge/source";
 import { formatRepoSpec, parseRepoSpec } from "./forge/spec";
+import { i18n, startI18n } from "./i18n";
+import { modKey } from "./i18n/keys";
+import { resolveLocale } from "./i18n/locales";
 import { fullPath, go, hashFor, routeOf } from "./route";
-import { applyTheme, onSettingsChange } from "./settings";
+import { applyTheme, getSettings, onSettingsChange } from "./settings";
 import { forgetRepo, recentRepos } from "./store";
 import { messageOf } from "./text";
 import { credentialsForm } from "./ui/credentials";
+import { translatePage } from "./ui/page-text";
 import { SettingsDialog } from "./ui/settings-dialog";
 
 const $ = <T extends HTMLElement>(selector: string) =>
   document.querySelector(selector) as T;
+
+// The person's language, before anything is said in it.
+const language = getSettings().language;
+await startI18n(resolveLocale(language));
+translatePage();
 
 applyTheme();
 onSettingsChange(applyTheme);
@@ -131,8 +140,9 @@ function showWelcome(
     event.preventDefault();
     const spec = parseRepoSpec(input.value);
     if (!spec) {
-      message.textContent =
-        "Enter a repository as owner/name (on GitHub), or paste its URL.";
+      message.textContent = i18n.t(
+        "Enter a repository as owner/name (on GitHub), or paste its URL.",
+      );
       message.hidden = false;
       input.focus();
       return;
@@ -206,6 +216,16 @@ async function start(): Promise<void> {
   addEventListener("hashchange", () => {
     void flush().finally(() => location.reload());
   });
+  // Another language: Vienna again, in it, once the edits are kept; and
+  // once the settings are closed, not at each choice the arrow keys pass.
+  const settings = $("#settings") as HTMLDialogElement;
+  const relocalize = () => {
+    const now = getSettings().language;
+    if (!settings.open && resolveLocale(now) !== resolveLocale(language))
+      void flush().finally(() => location.reload());
+  };
+  onSettingsChange(relocalize);
+  settings.addEventListener("close", relocalize);
   if (!route) {
     showWelcome(signInError ?? undefined);
     return;
@@ -220,7 +240,7 @@ async function start(): Promise<void> {
   }
   $("#welcome").hidden = true;
   $("#workbench").hidden = false;
-  $("#search-key").textContent = isMac() ? "⌘K" : "Ctrl K";
+  $("#search-key").textContent = `${modKey()}K`;
   const app = new App({
     repo: $("#repo-name"),
     ref: $("#repo-ref"),
@@ -273,7 +293,9 @@ async function sourceFor(repo: string): Promise<Source> {
   if (folder) return folderSource(folder);
   const spec = parseRepoSpec(repo);
   if (!spec) {
-    throw new ForgeError(`“${repo}” doesn't look like a repository.`);
+    throw new ForgeError(
+      i18n.t("“{repo}” doesn't look like a repository.", { repo }),
+    );
   }
   return remoteSource(spec);
 }
@@ -283,7 +305,13 @@ function failed(repo: string, error: unknown): void {
   if (error instanceof NeedsPermission) {
     showWelcome(error.message, [
       {
-        label: `Open ${error.folder}`,
+        label: i18n.t(
+          "Open {folder}",
+          { folder: error.folder },
+          {
+            comment: "Button: lets Vienna open the folder again.",
+          },
+        ),
         run: async () => {
           if (await error.grant()) location.reload();
         },
@@ -294,7 +322,10 @@ function failed(repo: string, error: unknown): void {
   console.error(error);
   if (!(error instanceof ForgeError)) {
     showWelcome(
-      `Something went wrong opening ${repo}: ${messageOf(error)}`,
+      i18n.t("Something went wrong opening {repo}: {reason}", {
+        repo,
+        reason: messageOf(error),
+      }),
       [],
       repo,
     );
@@ -316,14 +347,14 @@ function failed(repo: string, error: unknown): void {
   if (host && needsAccount && signInTarget(host)) {
     if (!account(host) || error.kind === "unauthorized") {
       remedies.push({
-        label: `Sign in to ${forgeName(host)}`,
+        label: i18n.t("Sign in to {forge}", { forge: forgeName(host) }),
         run: () => beginSignIn(host),
       });
     }
     const install = installUrl(host);
     if (install && account(host) && error.kind === "not-found") {
       remedies.push({
-        label: "Give Vienna access to a repository",
+        label: i18n.t("Give Vienna access to a repository"),
         run: () => location.assign(install),
       });
     }

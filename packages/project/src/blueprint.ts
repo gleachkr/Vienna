@@ -7,7 +7,9 @@
 // theory is a lemma. A proof cites a theorem by naming it as a line's
 // rule or in its references; a name means what the proof file's theory
 // (its .mm0, the imports joined in) or its own lemmas say it means.
-// Citations of axioms aren't edges: every proof rests on the rules.
+// An axiom is a node too, given: what cites it is kept apart from what
+// a proof cites of theorems (`axioms`, not `uses`), for most proofs rest
+// on the rules, and the view draws them only when asked.
 
 import {
   type AssertStatement,
@@ -29,8 +31,9 @@ export interface BlueprintNode {
   /**
    * A definition's status is a theorem's, read as defined: "proved" has
    * its body (in the .mm0, or filled in by the proof file), "missing" not.
+   * An axiom's is "proved", it being given (or "failing", its statement).
    */
-  kind: "theorem" | "lemma" | "definition";
+  kind: "theorem" | "lemma" | "definition" | "axiom";
   status: Status;
   /** Proved, and so is everything it cites, all the way down. */
   complete: boolean;
@@ -45,7 +48,7 @@ export interface BlueprintNode {
   message: string | null;
   /** The theorems and lemmas its proof cites, by id. */
   uses: string[];
-  /** The axioms its proof cites, by name. */
+  /** The axioms its proof cites, by id. */
   axioms: string[];
   /**
    * The definitions its statement mentions (a definition's: its body),
@@ -454,11 +457,10 @@ export function blueprint(
     const theory = theories.get(uri);
     if (!theory) continue;
     const vocabulary = vocabularyOf(uri);
-    // Its theorems and definitions, in the order written.
-    const items = [
-      ...theory.statements.filter((s) => s.statement.kind === "theorem"),
-      ...theory.defs,
-    ].sort((a, b) => a.line - b.line);
+    // Its axioms, theorems and definitions, in the order written.
+    const items = [...theory.statements, ...theory.defs].sort(
+      (a, b) => a.line - b.line,
+    );
     const known = mentionsIn(theory, vocabulary);
     for (const { statement, line } of items) {
       const id = `${pathOf(uri)}#${statement.name}`;
@@ -511,11 +513,12 @@ export function blueprint(
           read(math);
         known.set(statement.name, [...mentions]);
       }
+      const axiom = statement.kind === "axiom";
       add(
         {
           ...base,
-          kind: "theorem",
-          status: "missing",
+          kind: axiom ? "axiom" : "theorem",
+          status: axiom ? "proved" : "missing",
           hypotheses,
           statement: statement.conclusion.text.trim(),
           mentions: before ?? [...mentions],
@@ -538,13 +541,13 @@ export function blueprint(
     // What a name means in this file: its lemmas, then its theory's.
     const scope = new Map<string, string | { axiom: string }>();
     for (const file of closure(mm0).reverse())
-      for (const { statement } of theories.get(file)?.statements ?? [])
+      for (const { statement } of theories.get(file)?.statements ?? []) {
+        const id = `${pathOf(file)}#${statement.name}`;
         scope.set(
           statement.name,
-          statement.kind === "theorem"
-            ? `${pathOf(file)}#${statement.name}`
-            : { axiom: statement.name },
+          statement.kind === "theorem" ? id : { axiom: id },
         );
+      }
     const own = new Set(
       theory?.statements
         .filter((s) => s.statement.kind === "theorem")
@@ -734,7 +737,7 @@ export function nodeAt(
   let best: BlueprintNode | null = null;
   for (const node of print.nodes)
     if (
-      (node.kind === "theorem" || node.kind === "definition") &&
+      node.kind !== "lemma" &&
       node.stated.uri === uri &&
       node.stated.line <= line &&
       (!best || node.stated.line > best.stated.line)

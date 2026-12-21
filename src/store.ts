@@ -23,6 +23,7 @@
 // caller can say so.
 
 import type { RepoSnapshot } from "./forge/readers";
+import { i18n } from "./i18n";
 
 export interface Edit {
   /** The source's key: `owner/repo` on GitHub, `host/owner/repo`, `folder:id`. */
@@ -98,14 +99,18 @@ function openDb(): Promise<IDBDatabase | null> {
           dbPromise = Promise.resolve(null);
           working = false;
           trouble(
-            "Vienna was updated in another tab: reload this one to keep saving edits.",
+            i18n.t(
+              "Vienna was updated in another tab: reload this one to keep saving edits.",
+            ),
           );
         };
         resolve(db);
       };
       request.onerror = () => {
         trouble(
-          "This browser isn't keeping Vienna's data, so edits will be lost on reload.",
+          i18n.t(
+            "This browser isn't keeping Vienna's data, so edits will be lost on reload.",
+          ),
         );
         resolve(null);
       };
@@ -115,7 +120,9 @@ function openDb(): Promise<IDBDatabase | null> {
           if (request.readyState === "done") return;
           gaveUp = true;
           trouble(
-            "Vienna is open in an older tab: close it and reload this one to keep saving edits.",
+            i18n.t(
+              "Vienna is open in an older tab: close it and reload this one to keep saving edits.",
+            ),
           );
           resolve(null);
         }, BLOCKED_MS);
@@ -141,7 +148,20 @@ function done<T>(request: IDBRequest<T>): Promise<T> {
     }
     tx.oncomplete = () => resolve(request.result);
     tx.onabort = tx.onerror = () =>
-      reject(tx.error ?? request.error ?? new Error("storage failed"));
+      reject(
+        tx.error ??
+          request.error ??
+          new Error(
+            i18n.t(
+              "storage failed",
+              {},
+              {
+                comment:
+                  "Why an edit couldn't be kept in the browser, when the browser gives no reason.",
+              },
+            ),
+          ),
+      );
   });
 }
 

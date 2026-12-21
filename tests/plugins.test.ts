@@ -7,7 +7,7 @@ import {
   parseConfiguration,
   section,
 } from "../src/plugins/configuration";
-import { PluginHost } from "../src/plugins/host";
+import { initializing, PluginHost } from "../src/plugins/host";
 import {
   descriptorUrl,
   matchesGlobs,
@@ -16,6 +16,43 @@ import {
 } from "../src/plugins/manifest";
 import { connectSources } from "../src/plugins/sandbox";
 import { downloadsText, noteText } from "../src/ui/plugin-dialog";
+
+describe("a plugin's initialize", () => {
+  test("its lists as Vienna gives them, not merged by index", () => {
+    // As lsp-client sends it: its list and Vienna's merged as objects.
+    const sent = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 0,
+      method: "initialize",
+      params: {
+        capabilities: {
+          textDocument: {
+            completion: {
+              completionItem: {
+                snippetSupport: false,
+                documentationFormat: { 0: "plaintext", 1: "plaintext" },
+                insertReplaceSupport: false,
+              },
+            },
+            semanticTokens: { tokenTypes: { 0: "x" }, formats: ["relative"] },
+          },
+        },
+      },
+    });
+    const params = JSON.parse(initializing(sent)).params;
+    const textDocument = params.capabilities.textDocument;
+    expect(textDocument.completion.completionItem).toEqual({
+      snippetSupport: false,
+      documentationFormat: ["plaintext"],
+      insertReplaceSupport: false,
+    });
+    expect(textDocument.semanticTokens.tokenTypes).toEqual([]);
+    expect(typeof params.locale).toBe("string");
+    // Anything else, as it was.
+    const other = '{"jsonrpc":"2.0","method":"initialized","params":{}}';
+    expect(initializing(other)).toBe(other);
+  });
+});
 
 describe("the manifest", () => {
   test("names plugins by URL, with settings", () => {
@@ -98,6 +135,58 @@ describe("a plugin's plugin.json", () => {
       resources: [],
       languages: [],
     });
+  });
+
+  test("speaks the person's language where its translations do", () => {
+    const json = JSON.stringify({
+      ...good,
+      views: [{ id: "graph", title: "Graph", main: "view.js" }],
+      configuration: {
+        properties: {
+          edges: {
+            type: "string",
+            enum: ["a", "b"],
+            enumItemLabels: ["Straight", "Curved"],
+            title: "Edges",
+            description: "How edges are drawn.",
+          },
+        },
+      },
+      translations: {
+        de: {
+          "Uncited lines": "Unzitierte Zeilen",
+          Graph: "Graph",
+          Straight: "Gerade",
+          Edges: "Kanten",
+        },
+      },
+    });
+    const de = parseDescriptor(json, "uncited", "de");
+    expect(de.title).toBe("Unzitierte Zeilen");
+    expect(de.views[0]?.title).toBe("Graph");
+    const [edges] = de.configuration;
+    expect(edges).toMatchObject({
+      title: "Kanten",
+      // Untranslated: as written.
+      description: "How edges are drawn.",
+    });
+    expect(
+      edges?.kind === "choice" && edges.choices.map((c) => c.label),
+    ).toEqual(["Gerade", "Curved"]);
+    // By the primary subtag; and as written in a language it hasn't.
+    expect(parseDescriptor(json, "uncited", "de-AT").title).toBe(
+      "Unzitierte Zeilen",
+    );
+    expect(parseDescriptor(json, "uncited", "fr").title).toBe(
+      "Uncited lines",
+    );
+    expect(() =>
+      parseDescriptor(
+        JSON.stringify({ ...good, translations: { de: ["no"] } }),
+        "uncited",
+        "de",
+      ),
+    ).toThrow("translations");
   });
 
   test("may pin resources by hash, and add file types", () => {

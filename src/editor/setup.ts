@@ -3,7 +3,8 @@
 // file's URI. Every file has the editor's one server (Aufbau's and the
 // plugins', lsp/proxy.ts) and CodeMirror's features that ask it: hover,
 // signature help, completion, go to definition, references, rename,
-// formatting. A theory or proof file also has Aufbau's own editing aids.
+// formatting, suggestions, highlights, growing the selection, links,
+// folding. A theory or proof file also has Aufbau's own editing aids.
 
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import {
@@ -15,13 +16,11 @@ import {
 import { bracketMatching } from "@codemirror/language";
 import { lintKeymap } from "@codemirror/lint";
 import {
-  formatKeymap,
   hoverTooltips,
   jumpToDefinition,
   jumpToDefinitionKeymap,
   jumpToImplementation,
   type LSPClient,
-  renameKeymap,
   signatureHelp,
 } from "@codemirror/lsp-client";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
@@ -34,18 +33,27 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
+import { i18n } from "../i18n";
 import type { Notation } from "../notation";
 import { changeMarkers } from "./changes";
 import { codeActions } from "./code-actions";
-import { type CompletionSources, serverCompletions } from "./completion";
+import {
+  type CompletionSources,
+  placeCompletionInfo,
+  serverCompletions,
+} from "./completion";
+import { folding } from "./folding";
 import { aufbauLanguage } from "./language";
+import { links } from "./links";
 import {
   notationCompletion,
   noteColumn,
   steadyCompletionColumns,
 } from "./notation";
 import { occurrences } from "./occurrences";
+import { selectionRanges } from "./selection-ranges";
 import { semanticTokens, type TokenSource } from "./semantic-tokens";
+import { format, renameSymbol } from "./server-edits";
 import { unknownKeymap } from "./unknowns";
 
 /**
@@ -502,6 +510,8 @@ export interface FileExtensionsOptions {
     closeInReach: (view: EditorView) => boolean;
     /** Undo or redo an edit made across files, if that's what's next. */
     linkedHistory: (view: EditorView, direction: "undo" | "redo") => boolean;
+    /** Show a project file, by its URI (a link's target). */
+    open: (uri: string) => boolean;
   };
   onDocChanged: (view: EditorView) => void;
   onCaretMoved: (view: EditorView) => void;
@@ -517,19 +527,67 @@ export interface FileExtensionsOptions {
 }
 
 /** CodeMirror's labels, in sentence case as elsewhere in Vienna. */
-const phrases = EditorState.phrases.of({
-  rename: "Rename",
-  close: "Close",
-  next: "Next",
-  previous: "Previous",
-  all: "All",
-  "match case": "Match case",
-  regexp: "Regexp",
-  "by word": "Whole word",
-  replace: "Replace",
-  "replace all": "Replace all",
-  go: "Go",
-});
+const phrases = () =>
+  EditorState.phrases.of({
+    rename: i18n.t(
+      "Rename",
+      {},
+      { comment: "Button: rename a name everywhere it's used." },
+    ),
+    close: i18n.t(
+      "Close",
+      {},
+      {
+        comment:
+          "Button: close a panel in the editor (search, go to line, rename).",
+      },
+    ),
+    next: i18n.t(
+      "Next",
+      {},
+      { comment: "Search panel button: the next match." },
+    ),
+    previous: i18n.t(
+      "Previous",
+      {},
+      { comment: "Search panel button: the previous match." },
+    ),
+    all: i18n.t(
+      "All",
+      {},
+      { comment: "Search panel button: select all matches." },
+    ),
+    "match case": i18n.t(
+      "Match case",
+      {},
+      { comment: "Search panel option." },
+    ),
+    regexp: i18n.t(
+      "Regexp",
+      {},
+      { comment: "Search panel option: search by regular expression." },
+    ),
+    "by word": i18n.t(
+      "Whole word",
+      {},
+      { comment: "Search panel option: match whole words only." },
+    ),
+    replace: i18n.t(
+      "Replace",
+      {},
+      { comment: "Search panel button: replace this match." },
+    ),
+    "replace all": i18n.t(
+      "Replace all",
+      {},
+      { comment: "Search panel button." },
+    ),
+    go: i18n.t(
+      "Go",
+      {},
+      { comment: "Go-to-line panel button: go to the line." },
+    ),
+  });
 
 /** Undo and redo, ahead of the ordinary keys: an edit made across files. */
 function linkedHistoryKeys(options: FileExtensionsOptions): Extension {
@@ -553,14 +611,12 @@ function linkedHistoryKeys(options: FileExtensionsOptions): Extension {
 
 /**
  * Aufbau's own editing aids, for a theory or proof file: its language,
- * notation input, the suggestions menu, occurrences, unknowns, several
- * cursors, closing goals, going to a proof.
+ * notation input, its own suggestions, unknowns, several cursors, closing
+ * goals, going to a proof.
  */
 function aufbauAids(options: FileExtensionsOptions): Extension {
   return [
     aufbauLanguage(),
-    codeActions(),
-    occurrences(),
     // Several cursors at once: Alt-click adds one (Ctrl-click goes to a
     // definition), and Ctrl-D on a named unknown selects it throughout its
     // proof (see unknowns.ts).
@@ -580,6 +636,8 @@ export function fileExtensions(options: FileExtensionsOptions): Extension {
   const server = serverCompletions(options.completionSources ?? (() => null));
   return [
     lineNumbers(),
+    // Its gutter beside the line numbers, where there's something to fold.
+    folding(),
     changeMarkers(options.base),
     highlightActiveLine(),
     highlightActiveLineGutter(),
@@ -590,22 +648,34 @@ export function fileExtensions(options: FileExtensionsOptions): Extension {
     autocompletion({
       icons: false,
       addToOptions: [noteColumn],
+      positionInfo: placeCompletionInfo,
       // In a proof, `\name` and operators too (notation.ts).
       override: [
         proof ? notationCompletion(options.notations, server) : server,
       ],
     }),
     steadyCompletionColumns,
+    // Every file's: the servers' (any plugin's too) suggestions and
+    // highlights.
+    codeActions(proof),
+    occurrences(),
+    selectionRanges(),
     proof ? aufbauAids(options) : [],
     EditorState.tabSize.of(2),
-    phrases,
+    phrases(),
     EditorView.contentAttributes.of({
       spellcheck: "false",
-      "aria-label": "Editor",
+      "aria-label": i18n.t(
+        "Editor",
+        {},
+        { comment: "The text editor's accessible name." },
+      ),
     }),
     options.client.plugin(options.uri, options.languageId),
     hoverTooltips({ hoverTime: 350 }),
     signatureHelp(),
+    // Ahead of going to a definition: a Ctrl-click on a link opens it.
+    links(options.commands.open),
     clickToDefinition,
     centerJumps,
     // Ahead of the ordinary history keys: an edit made across several files
@@ -623,8 +693,8 @@ export function fileExtensions(options: FileExtensionsOptions): Extension {
         run: () => options.commands.outline(),
         preventDefault: true,
       },
-      ...renameKeymap,
-      ...formatKeymap,
+      { key: "F2", run: renameSymbol, preventDefault: true },
+      { key: "Shift-Alt-f", run: format, preventDefault: true },
       ...completionKeymap,
       ...lintKeymap,
       ...searchKeymap,

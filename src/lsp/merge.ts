@@ -21,6 +21,10 @@ const PROVIDERS = [
   "renameProvider",
   "documentFormattingProvider",
   "documentRangeFormattingProvider",
+  "selectionRangeProvider",
+  "documentLinkProvider",
+  "foldingRangeProvider",
+  "workspaceSymbolProvider",
 ] as const;
 
 /**
@@ -52,6 +56,10 @@ export function mergeCapabilities(
     merged.completionProvider = {
       ...first.completionProvider,
       triggerCharacters: [...triggers],
+      // Anyone's items resolved, by whoever gave them (lsp/proxy.ts).
+      ...(completing.some((c) => c.completionProvider?.resolveProvider)
+        ? { resolveProvider: true }
+        : {}),
     };
   }
   const legend = legendOf(all);
@@ -178,10 +186,18 @@ export function joinLocations(results: readonly unknown[]): lsp.Location[] {
 // ------------------------------------------------------------- completion
 
 /** One server's completions, and whose they are. */
-export interface SourcedCompletions {
+export interface SourcedCompletions<By = unknown> {
   /** Null for Aufbau's own. */
   source: string | null;
   result: lsp.CompletionList | lsp.CompletionItem[] | null;
+  /** The server, for its items' `origins`. */
+  by?: By;
+}
+
+/** An item merged, as its server gave it, and that server. */
+export interface CompletionOrigin<By = unknown> {
+  by: By | undefined;
+  item: lsp.CompletionItem;
 }
 
 /** The characters of a name, as the word before the caret is found. */
@@ -197,31 +213,42 @@ const escapeSnippet = (text: string) => text.replace(/[$}\\]/g, "\\$&");
  * to the caret, an item that starts later carrying the text between in
  * its edit and its filter text. `line` is the text of the caret's line.
  */
-export function mergeCompletions(
-  answers: readonly SourcedCompletions[],
+export function mergeCompletions<By>(
+  answers: readonly SourcedCompletions<By>[],
   position: lsp.Position,
   line: string,
-): { result: lsp.CompletionList | null; sources: (string | null)[] } {
+): {
+  result: lsp.CompletionList | null;
+  sources: (string | null)[];
+  /** Each item's, in the same order. */
+  origins: CompletionOrigin<By>[];
+} {
   const lists = answers
-    .map(({ source, result }) => ({
+    .map(({ source, result, by }) => ({
       source,
+      by,
       list: Array.isArray(result)
         ? ({ isIncomplete: false, items: result } as lsp.CompletionList)
         : result,
     }))
     .filter((a) => a.list?.items.length) as Array<{
     source: string | null;
+    by: By | undefined;
     list: lsp.CompletionList;
   }>;
-  if (!lists.length) return { result: null, sources: [] };
+  if (!lists.length) return { result: null, sources: [], origins: [] };
   const { character } = position;
   if (lists.length === 1) {
-    const [{ source, list }] = lists as [(typeof lists)[number]];
-    return { result: list, sources: list.items.map(() => source) };
+    const [{ source, by, list }] = lists as [(typeof lists)[number]];
+    return {
+      result: list,
+      sources: list.items.map(() => source),
+      origins: list.items.map((item) => ({ by, item })),
+    };
   }
   const word =
     character - (WORD_BEFORE.exec(line.slice(0, character))?.[0].length ?? 0);
-  const placed = lists.flatMap(({ source, list }) =>
+  const placed = lists.flatMap(({ source, by, list }) =>
     list.items.map((item) => {
       const edit = item.textEdit;
       const defaultRange = list.itemDefaults?.editRange;
@@ -241,6 +268,8 @@ export function mergeCompletions(
         item.commitCharacters ?? list.itemDefaults?.commitCharacters;
       return {
         source,
+        by,
+        original: item,
         item: {
           ...item,
           ...(format !== undefined ? { insertTextFormat: format } : {}),
@@ -277,5 +306,6 @@ export function mergeCompletions(
       items,
     },
     sources: placed.map((p) => p.source),
+    origins: placed.map((p) => ({ by: p.by, item: p.original })),
   };
 }

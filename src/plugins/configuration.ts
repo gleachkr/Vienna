@@ -25,6 +25,8 @@
 // `workspace/configuration`, and hears of changes by
 // `workspace/didChangeConfiguration`.
 
+import { i18n } from "../i18n";
+
 export type ConfigSpec = {
   key: string;
   title: string;
@@ -53,6 +55,9 @@ export type ConfigSpec = {
 
 const KEY = /^[A-Za-z][A-Za-z0-9_.-]*$/;
 
+/** A plugin.json key, as messages show it. */
+const code = (key: string) => `\`${key}\``;
+
 /**
  * A plugin.json's `configuration`, read. Only a malformed declaration
  * (not an object, a bad key) refuses the plugin; a setting of a kind this
@@ -63,16 +68,37 @@ export function parseConfiguration(
   name: string,
 ): ConfigSpec[] {
   if (value === undefined) return [];
-  const bad = (why: string) =>
-    new Error(`${name}'s plugin.json: \`configuration\` ${why}.`);
-  if (!isRecord(value)) throw bad("isn't an object");
+  if (!isRecord(value))
+    throw new Error(
+      i18n.t("{name}'s plugin.json: {field} isn't an object.", {
+        name,
+        field: code("configuration"),
+      }),
+    );
   const properties = value.properties ?? {};
   if (!isRecord(properties))
-    throw bad("has `properties` that aren't an object");
+    throw new Error(
+      i18n.t(
+        "{name}'s plugin.json: {field} has {property} that aren't an object.",
+        { name, field: code("configuration"), property: code("properties") },
+      ),
+    );
   const specs: ConfigSpec[] = [];
   for (const [key, schema] of Object.entries(properties)) {
-    if (!KEY.test(key)) throw bad(`names a setting "${key}"`);
-    if (!isRecord(schema)) throw bad(`has "${key}" that isn't an object`);
+    if (!KEY.test(key))
+      throw new Error(
+        i18n.t(
+          "{name}'s plugin.json: {field} names a setting \"{key}\", but a setting's name is a letter, then letters, digits, _, . or -.",
+          { name, field: code("configuration"), key },
+        ),
+      );
+    if (!isRecord(schema))
+      throw new Error(
+        i18n.t(
+          "{name}'s plugin.json: {field} has \"{key}\" that isn't an object.",
+          { name, field: code("configuration"), key },
+        ),
+      );
     specs.push(specOf(key, schema));
   }
   return specs;

@@ -17,6 +17,7 @@ import {
   reduce,
   startScope,
   tally,
+  toDraw,
 } from "../plugins/blueprint/scope";
 
 const root = "file:///p/";
@@ -69,6 +70,8 @@ describe("the blueprint", () => {
   test("has each theorem and lemma, and what each proof cites", () => {
     const print = blueprint(texts, allChecked(), root);
     expect(print.nodes.map((n) => n.id)).toEqual([
+      "base.mm0#ax",
+      "base.mm0#mp",
       "base.mm0#first",
       "base.mm0#second",
       "top.mm0#third",
@@ -78,7 +81,12 @@ describe("the blueprint", () => {
     expect(print.paths).toEqual(["base.mm0", "top.mm0", "top.auf"]);
     const byName = new Map(print.nodes.map((n) => [n.name, n]));
     expect(byName.get("second")?.uses).toEqual(["base.mm0#first"]);
-    expect(byName.get("second")?.axioms).toEqual(["mp"]);
+    expect(byName.get("second")?.axioms).toEqual(["base.mm0#mp"]);
+    expect(byName.get("first")?.axioms).toEqual(["base.mm0#ax"]);
+    // An axiom: given.
+    expect(byName.get("mp")?.kind).toBe("axiom");
+    expect(byName.get("mp")?.status).toBe("proved");
+    expect(byName.get("mp")?.complete).toBe(true);
     expect(byName.get("third")?.uses).toEqual([
       "top.auf#helper",
       "base.mm0#first",
@@ -99,7 +107,10 @@ describe("the blueprint", () => {
     let print = blueprint(texts, new Map(), root);
     expect(
       print.nodes.every(
-        (n) => n.status === "unchecked" || n.status === "missing",
+        (n) =>
+          n.kind === "axiom" ||
+          n.status === "unchecked" ||
+          n.status === "missing",
       ),
     ).toBe(true);
     expect(print.nodes.find((n) => n.name === "fourth")?.status).toBe(
@@ -385,6 +396,65 @@ test("a bundle's edge meets its stack between rows, clear of the rows' own", () 
   expect(bundleAt(2, [ROW * 1.5])).toBe(ROW);
 });
 
+describe("axioms", () => {
+  // second cites ax directly too, though first, which it cites, does.
+  const files = new Map(texts);
+  files.set(`${root}base.auf`, `${baseProofs}l3: $ p $ by ax\n`);
+  const all = blueprint(files, new Map(), root).nodes;
+
+  test("are drawn only when asked for, and only if cited", () => {
+    const ids = (nodes: typeof all) => nodes.map((n) => n.id);
+    expect(ids(toDraw(all, { definitions: false, axioms: false }))).toEqual(
+      ids(all.filter((n) => n.kind !== "axiom")),
+    );
+    expect(ids(toDraw(all, { definitions: false, axioms: true }))).toEqual(
+      ids(all),
+    );
+    // No proof cites ax now: it isn't drawn.
+    const uncited = blueprint(
+      new Map([[`${root}base.mm0`, base]]),
+      new Map(),
+      root,
+    ).nodes;
+    expect(
+      toDraw(uncited, { definitions: false, axioms: true }).some(
+        (n) => n.kind === "axiom",
+      ),
+    ).toBe(false);
+  });
+
+  test("are cited as theorems are, the edges reduced with theirs", () => {
+    const nodes = toDraw(all, { definitions: false, axioms: true });
+    const drawing = drawn(nodes, { kind: "all" });
+    expect(drawing.nodes.find((n) => n.id === "base.mm0#ax")?.kind).toBe(
+      "axiom",
+    );
+    expect(drawing.edges).toContainEqual(["base.mm0#ax", "base.mm0#first"]);
+    expect(drawing.edges).toContainEqual(["base.mm0#mp", "base.mm0#second"]);
+    // By way of first.
+    expect(drawing.edges).not.toContainEqual([
+      "base.mm0#ax",
+      "base.mm0#second",
+    ]);
+    // An axiom's neighborhood: what rests on it.
+    const { ids } = neighborhood(nodes, "base.mm0#mp", null);
+    expect([...ids].sort()).toEqual([
+      "base.mm0#mp",
+      "base.mm0#second",
+      "top.auf#helper",
+      "top.mm0#third",
+    ]);
+    // Not in the files' graph, nor the tally.
+    expect(drawn(nodes, { kind: "files" }).edges).toEqual(
+      drawn(toDraw(all, { definitions: false, axioms: false }), {
+        kind: "files",
+      }).edges,
+    );
+    const counted = Object.values(tally(nodes)).reduce((a, b) => a + b, 0);
+    expect(counted).toBe(all.filter((n) => n.kind !== "axiom").length);
+  });
+});
+
 describe("definitions", () => {
   const theory = `sort nat;
 provable sort wff;
@@ -425,6 +495,7 @@ l1: $ eq x three $ by refl
       ["two", "definition"],
       ["three", "definition"],
       ["four", "definition"],
+      ["refl", "axiom"],
       ["two_is", "theorem"],
       ["three_is", "theorem"],
       ["shadowed", "theorem"],

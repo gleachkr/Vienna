@@ -56,7 +56,14 @@ rest is under `vienna/` (`src/protocol.ts`):
     `experimental.vienna.diagnostics`;
   - panels and views opened and closed, and their messages.
 - **Notifications the plugin sends** (`ToVienna`): messages to its open
-  panels and views.
+  panels and views; and `vienna/failed`, that it's broken (its
+  WebAssembly crashed, say), for Vienna to offer to restart it, as it
+  does a worker that stops on an error.
+
+`initialize` carries LSP's `locale`: the person's language (`en`, `de`,
+or the `en-XA` pseudolocale), for a plugin with translations of its own.
+A frame's `vienna.layout` says whether it's beside the editor (`split`)
+or in a window of its own (`detached`).
 
 The globals, `vienna`, differ between the worker and a frame (a panel or
 view). So declare the one you need:
@@ -83,7 +90,9 @@ From the `plugin.json` in `dir`, it writes the plugin to `out`:
 - the resources named by relative URL, each checked against its pinned
   hash;
 - `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES.md`, if the plugin has
-  them.
+  them;
+- plugin.json, with `translations` filled from its catalogs, if it has
+  any (see "Translating").
 
 A script may `import source from "./y.ts?worker"` to get `y.ts` bundled,
 as text, for a worker it starts from a blob: URL. Only the script itself
@@ -114,6 +123,31 @@ Aufbau's marks, theories, the theorem graph), in the plugin's
 `node_modules`, from Vienna's source: they aren't on npm, so the plugin's
 `package.json` doesn't name them. Outside Nix, copy them there from the
 same commit of Vienna (vienna-typst's `scripts/vienna.ts` does).
+
+## Translating
+
+A plugin may speak the person's language (`initialize`'s `locale` in
+the worker, `vienna.locale` in a frame), with any tools. Vienna's own
+plugins use Lingui, as Vienna does, and this package makes that the
+short way:
+
+- **Its words:** `@aufbau/vienna-plugin/i18n` gives `pluginI18n(catalogs,
+  locale)`, a Lingui translator over the plugin's compiled catalogs
+  (`lingui compile`, `.ts`, bundled with it). Name it `i18n` and write
+  `i18n.t("English text", { values })`: the English is the message's id.
+  A worker makes it first and, on `initialize`,
+  `i18n.activate(localeFor(catalogs, params.locale))`.
+- **Its plugin.json's words:** its name, panels' and views' titles, and
+  settings' titles, descriptions and choices, which Vienna shows before
+  the plugin runs, go in plugin.json's `translations`, by language, each
+  keyed by the English: `{ "de": { "Blueprint": "Blaupause" } }`. List
+  `@aufbau/vienna-plugin/lingui`'s `pluginJsonExtractor` beside Lingui's
+  own (`extractors` in `lingui.config.ts`) and they're extracted with
+  the rest; the builder then fills `translations` from the compiled
+  catalogs in `locales/<language>/messages.ts`, keeping any written in
+  plugin.json over them.
+
+Vienna's `lingui.config.ts` and `plugins/*/i18n.ts` are worked examples.
 
 ## Testing in Vienna
 

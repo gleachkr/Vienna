@@ -6,6 +6,7 @@ document.body.innerHTML = `
     <li data-probe="list"></li><li data-probe="read"></li>
     <li data-probe="huge"></li><li data-probe="cache"></li>
     <li data-probe="setting"></li><li data-probe="worker"></li>
+    <li data-probe="locale"></li><li data-probe="frame-locale"></li>
     <li data-probe="caret"></li><li data-probe="layout"></li>
   </ul>
   <button id="go">Go to part</button>`;
@@ -15,9 +16,20 @@ const say = (probe, text) => {
   if (li) li.textContent = text;
 };
 const placed = (layout) =>
-  say("layout", layout.split ? "beside the editor" : "in its place");
+  say(
+    "layout",
+    layout.detached
+      ? "in its own window"
+      : layout.split
+        ? "beside the editor"
+        : "in its place",
+  );
 
 placed(vienna.layout);
+say(
+  "frame-locale",
+  `frame: ${vienna.locale}, lang ${document.documentElement.lang}`,
+);
 vienna.onLayout(placed);
 vienna.onMessage((message) => {
   for (const [probe, text] of Object.entries(message.said ?? {}))

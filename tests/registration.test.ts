@@ -79,3 +79,16 @@ test("an unregistration puts back what the plugin offered before", () => {
     triggerCharacters: ['"'],
   });
 });
+
+test("a workspace feature registers as a document one does", () => {
+  const capabilities: lsp.ServerCapabilities = {};
+  const problem = register(capabilities, new Map(), {
+    registrations: [
+      { id: "w", method: "workspace/symbol" },
+      { id: "f", method: "textDocument/foldingRange" },
+    ],
+  });
+  expect(problem).toBeNull();
+  expect(capabilities.workspaceSymbolProvider).toBe(true);
+  expect(capabilities.foldingRangeProvider).toBe(true);
+});

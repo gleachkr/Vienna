@@ -11,6 +11,7 @@ import { join } from "node:path";
 import {
   buildPlugin,
   buildScript as built,
+  builtPluginJson,
   scriptsOf as scriptsIn,
 } from "@aufbau/vienna-plugin/build";
 
@@ -66,9 +67,10 @@ export async function servePlugin(
     return null;
   // Any page may load them, as from GitHub Pages.
   const headers = { "access-control-allow-origin": "*" };
+  // As the build writes it: with its translations.
   if (file === "plugin.json")
-    return new Response(Bun.file(join(ROOT, name, "plugin.json")), {
-      headers,
+    return new Response(await builtPluginJson(join(ROOT, name)), {
+      headers: { ...headers, "content-type": "application/json" },
     });
   return new Response(await buildScript(name, file, false), {
     headers: { ...headers, "content-type": "text/javascript" },

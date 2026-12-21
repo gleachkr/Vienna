@@ -14,6 +14,8 @@ const result = await Bun.build({
   publicPath: "./",
   // Loaded only when needed: isomorphic-git, for plain git servers.
   splitting: true,
+  // Lingui's catalogs come compiled; so its message compiler stays out.
+  define: { "process.env.NODE_ENV": '"production"' },
 });
 if (!result.success) {
   for (const log of result.logs) console.error(log);

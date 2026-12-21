@@ -1,0 +1,1854 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-20 08:17-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en-XA\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#: src/main.ts
+msgid "“{repo}” doesn't look like a repository."
+msgstr ""
+
+#. A button's tooltip: what it does, then its keyboard shortcut.
+#: src/app.ts
+msgid "{action} ({shortcut})"
+msgstr ""
+
+#. Always two or more goals; {closed} is fewer than all.
+#: src/editor/close-goals.ts
+msgid "{all, plural, other {Closed {closed} of # open goals.}}"
+msgstr ""
+
+#. Always two or more goals.
+#: src/editor/close-goals.ts
+msgid "{all, plural, other {Closed all # open goals.}}"
+msgstr ""
+
+#. Always two or more goals.
+#: src/editor/close-goals.ts
+msgid "{all, plural, other {None of the # open goals is in reach.}}"
+msgstr ""
+
+#. {changed} and {made} are lists of file names: files edited here, and files made here.
+#: src/forge/commit.ts
+msgid "{changedCount, plural, one {{changed} has changed since you opened it} other {{changed} have changed since you opened them}}, and someone else has made {made} since you started {madeCount, plural, one {it} other {them}}, so committing would overwrite someone else's work. Nothing was committed, and your edits are still here."
+msgstr ""
+
+#. {changed} and {made} are lists of file names: files edited here, and files made here.
+#: src/forge/commit.ts
+msgid "{changedCount, plural, one {{changed} has changed since you opened it} other {{changed} have changed since you opened them}}, so committing would overwrite someone else's work. Nothing was committed, and your edits are still here."
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, =1 {the plugin vienna.toml names: run or stop} other {the # plugins vienna.toml names: run or stop}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {{first}, {second} and # other} other {{first}, {second} and # others}}"
+msgstr ""
+
+#: src/kernel/kernel.ts
+msgid "{count, plural, one {{size} byte} other {{size} bytes}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {# edited file, to {ref}} other {# edited files, to {ref}}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {# edited file, to the branch} other {# edited files, to the branch}}"
+msgstr ""
+
+#: src/ui/files.ts
+#: src/ui/status.ts
+msgid "{count, plural, one {# error} other {# errors}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {# file changed in the folder outside Vienna, so your edits to it aren't saved} other {# files changed in the folder outside Vienna, so your edits to them aren't saved}}"
+msgstr ""
+
+#: src/ui/status.ts
+msgid "{count, plural, one {# file checked} other {# files checked}}"
+msgstr ""
+
+#: src/ui/status.ts
+msgid "{count, plural, one {# file edited} other {# files edited}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {# file was changed in the folder outside Vienna} other {# files were changed in the folder outside Vienna}}"
+msgstr ""
+
+#: src/ui/settings-dialog.ts
+msgid "{count, plural, one {# file, {size}} other {# files, {size}}}"
+msgstr ""
+
+#: src/app.ts
+#: src/ui/plugin-dialog.ts
+msgid "{count, plural, one {# file} other {# files}}"
+msgstr ""
+
+#: src/ui/files.ts
+#: src/ui/status.ts
+msgid "{count, plural, one {# open goal} other {# open goals}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {# reference to {name}: type to filter} other {# references to {name}: type to filter}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {# reference to this name: type to filter} other {# references to this name: type to filter}}"
+msgstr ""
+
+#: src/editor/code-actions.ts
+msgid "{count, plural, one {# suggestion} other {# suggestions}}"
+msgstr ""
+
+#: src/ui/files.ts
+#: src/ui/status.ts
+msgid "{count, plural, one {# warning} other {# warnings}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {and # more line} other {and # more lines}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {Committed # file to {ref} ({commit})} other {Committed # files to {ref} ({commit})}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {Discarded edits to # file} other {Discarded edits to # files}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {drops your edits to # file, not saved} other {drops your edits to # files, not saved}}"
+msgstr ""
+
+#. A commit's message, made for the person to change.
+#: src/ui/commit-dialog.ts
+msgid "{count, plural, one {Edit # file} other {Edit # files}}"
+msgstr ""
+
+#: src/app.ts
+msgid "{count, plural, one {Removed # new file} other {Removed # new files}}"
+msgstr ""
+
+#. Button: runs the plugin(s).
+#: src/ui/plugin-dialog.ts
+msgid "{count, plural, one {Run it} other {Run them}}"
+msgstr ""
+
+#. Button: stops the plugin(s).
+#: src/ui/plugin-dialog.ts
+msgid "{count, plural, one {Stop it} other {Stop them}}"
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "{count, plural, one {This repository's vienna.toml names a plugin. Run it?} other {This repository's vienna.toml names plugins. Run them?}}"
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "{downloads}, {total} in all"
+msgstr ""
+
+#. {failed} says a theory didn't compile; {problem} is the first error, from the checker.
+#: src/kernel/kernel.ts
+msgid "{failed}. First: {problem}"
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "{files} ({size})"
+msgstr ""
+
+#: src/app.ts
+msgid "{files} changed on {origin} after you edited it: committing would be refused until you discard your edits."
+msgstr ""
+
+#: src/app.ts
+msgid "{files} changed on {origin} after you edited them: committing would be refused until you discard your edits to them."
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "{files} from {host} ({size})"
+msgstr ""
+
+#: src/app.ts
+msgid "{files} left {origin} after you edited it: committing would be refused until you discard your edits."
+msgstr ""
+
+#: src/app.ts
+msgid "{files} left {origin} after you edited them: committing would be refused until you discard your edits to them."
+msgstr ""
+
+#: src/app.ts
+msgid "{first} and {second}"
+msgstr ""
+
+#: src/forge/commit.ts
+msgid "{forge} didn't allow the commit. If you signed in before Vienna could commit, sign in again to grant it; otherwise the branch may be protected."
+msgstr ""
+
+#: src/forge/git.ts
+msgid "{host} couldn't find that repository."
+msgstr ""
+
+#: src/forge/git.ts
+msgid "{host} didn't accept your user name and password."
+msgstr ""
+
+#: src/forge/git.ts
+msgid "{host} has no branch or tag called {ref}. (Plain git servers can open branches and tags, not single commits.)"
+msgstr ""
+
+#: src/forge/git.ts
+msgid "{host} refused the push: {reason}"
+msgstr ""
+
+#: src/ui/status.ts
+msgid "{label} {done} of {total}"
+msgstr ""
+
+#: src/ui/status.ts
+msgid "{label} {done}%"
+msgstr ""
+
+#. The copy: a folder's files copied into the browser. {origin} is a forge's name: GitHub, say.
+#: src/app.ts
+msgid "{local, select, folder {Reload from the folder} copy {Reload from the copy} other {Reload from {origin}}}"
+msgstr ""
+
+#. A folder's files copied into the browser, in the list of recent ones.
+#: src/forge/folder.ts
+msgid "{name} (copy of a folder)"
+msgstr ""
+
+#. A folder on this computer, in the list of recent ones.
+#: src/forge/folder.ts
+msgid "{name} (folder)"
+msgstr ""
+
+#: src/forge/http.ts
+msgid "{name} answered {status} for {url}."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name} asks for the permission \"{permission}\", which this Vienna doesn't have."
+msgstr ""
+
+#: src/forge/git.ts
+#: src/forge/http.ts
+msgid "{name} asks you to sign in for that repository."
+msgstr ""
+
+#: src/app.ts
+msgid "{name} changed in the folder outside Vienna, so your edits to it aren't saved"
+msgstr ""
+
+#: src/forge/http.ts
+msgid "{name} couldn't find that repository or ref, or your sign-in can't see it."
+msgstr ""
+
+#: src/forge/http.ts
+msgid "{name} couldn't find that repository or ref. If it's private, sign in first."
+msgstr ""
+
+#: src/forge/http.ts
+msgid "{name} didn't accept your sign-in. Sign in again."
+msgstr ""
+
+#: src/forge/commit.ts
+msgid "{name} didn't say what it committed."
+msgstr ""
+
+#: src/forge/auth.ts
+msgid "{name} didn't sign you in: {reason}."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name} needs version {needed} of Vienna's plugin API; this Vienna has version {version}."
+msgstr ""
+
+#: src/app.ts
+msgid "{name} was changed in the folder outside Vienna"
+msgstr ""
+
+#: src/forge/http.ts
+msgid "{name}'s limit for anonymous requests has been reached. Try again after {time}, or sign in."
+msgstr ""
+
+#: src/forge/http.ts
+msgid "{name}'s limit for anonymous requests has been reached. Try again in an hour, or sign in."
+msgstr ""
+
+#: src/forge/http.ts
+msgid "{name}'s limit for your account has been reached. Try again after {time}."
+msgstr ""
+
+#: src/forge/http.ts
+msgid "{name}'s limit for your account has been reached. Try again in an hour."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json has no {field}."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json isn't an object."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json isn't JSON."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: \"{host}\" isn't a host."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} claims {extension}, which is Aufbau's."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} gives {id} no extensions such as \".typ\"."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} gives {url} a {property} that isn't a number of bytes."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} gives {url} no {property} (64 hex digits)."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} has \"{id}\" without a {property}."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} has \"{id}\", which isn't a language id."
+msgstr ""
+
+#: src/plugins/configuration.ts
+msgid "{name}'s plugin.json: {field} has \"{key}\" that isn't an object."
+msgstr ""
+
+#: src/plugins/configuration.ts
+msgid "{name}'s plugin.json: {field} has {property} that aren't an object."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} has an entry that isn't an object."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} has an entry without a {property}."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} has an entry without an {property} of letters, digits and -."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} has an entry without an {property}."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} isn't a list of strings."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} isn't a list."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} isn't an object of languages, each of English text to its translation."
+msgstr ""
+
+#: src/plugins/configuration.ts
+msgid "{name}'s plugin.json: {field} isn't an object."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} names a panel twice."
+msgstr ""
+
+#: src/plugins/configuration.ts
+msgid "{name}'s plugin.json: {field} names a setting \"{key}\", but a setting's name is a letter, then letters, digits, _, . or -."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "{name}'s plugin.json: {field} names a view twice."
+msgstr ""
+
+#: src/ui/status.ts
+msgid "{open} of {count, plural, one {# file} other {# files}} checked"
+msgstr ""
+
+#. A panel's title, then the plugin's name.
+#: src/plugins/host.ts
+msgid "{panel} ({title} plugin)"
+msgstr ""
+
+#: src/app.ts
+msgid "{path} · proof in {proof}"
+msgstr ""
+
+#: src/forge/git.ts
+msgid "{path} has changed on {host} since it was listed. Reload to read it again."
+msgstr ""
+
+#: src/forge/git.ts
+msgid "{path} is a file at the head, not a folder."
+msgstr ""
+
+#: src/forge/git.ts
+msgid "{path} is a folder at the head, not a file."
+msgstr ""
+
+#: src/forge/folder.ts
+msgid "{path} is gone."
+msgstr ""
+
+#: src/forge/git.ts
+msgid "{path} isn't in this listing."
+msgstr ""
+
+#: src/forge/commit.ts
+msgid "{ref} isn't a branch (it's a tag or a commit), and only a branch can take a commit."
+msgstr ""
+
+#: src/forge/git.ts
+msgid "{ref} isn't a branch (it's a tag), and only a branch can take a commit."
+msgstr ""
+
+#: src/forge/commit.ts
+msgid "{ref} moved while committing. Nothing was committed; try again."
+msgstr ""
+
+#. Two keyboard shortcuts for the same command.
+#: src/app.ts
+msgid "{shortcut} or {other}"
+msgstr ""
+
+#. Kilobytes.
+#: src/kernel/kernel.ts
+msgid "{size} KB"
+msgstr ""
+
+#. Megabytes.
+#. Megabytes.
+#: src/kernel/kernel.ts
+#: src/text.ts
+msgid "{size} MB"
+msgstr ""
+
+#: src/kernel/kernel.ts
+msgid "{theory} didn't compile"
+msgstr ""
+
+#: src/kernel/kernel.ts
+msgid "{theory} didn't compile ({errors, plural, one {# error} other {# errors}}, {goals, plural, one {# open goal} other {# open goals}})"
+msgstr ""
+
+#: src/kernel/kernel.ts
+msgid "{theory} didn't compile ({errors, plural, one {# error} other {# errors}})"
+msgstr ""
+
+#: src/kernel/kernel.ts
+msgid "{theory} didn't compile ({goals, plural, one {# open goal} other {# open goals}})"
+msgstr ""
+
+#. Milliseconds.
+#: src/kernel/kernel.ts
+msgid "{time} ms"
+msgstr ""
+
+#. Seconds.
+#: src/kernel/kernel.ts
+msgid "{time} s"
+msgstr ""
+
+#. A plugin's name: the title of the hidden frame it runs in.
+#: src/plugins/sandbox.ts
+msgid "{title} (plugin)"
+msgstr ""
+
+#: src/plugins/host.ts
+msgid "{title} didn't start: {reason}"
+msgstr ""
+
+#: src/plugins/host.ts
+msgid "{title} stopped: {message}"
+msgstr ""
+
+#. A plugin's (or its panel's) name, then what it says or what went wrong.
+#. A plugin's (or its panel's) name, then what it says or what went wrong.
+#. A plugin's (or its panel's) name, then what it says or what went wrong.
+#: src/plugins/host.ts
+msgid "{title}: {message}"
+msgstr ""
+
+#: src/plugins/host.ts
+#: src/plugins/resources.ts
+msgid "{url} answered {status}."
+msgstr ""
+
+#: src/plugins/resources.ts
+msgid "{url} isn't served over https."
+msgstr ""
+
+#: src/plugins/resources.ts
+msgid "{url} isn't the file the plugin pins: it's {bytes} bytes, not {size} bytes."
+msgstr ""
+
+#: src/plugins/resources.ts
+msgid "{url} isn't the file the plugin pins: it's over {size} bytes."
+msgstr ""
+
+#: src/plugins/resources.ts
+msgid "{url} isn't the file the plugin pins: its SHA-256 is {hash}, not {expected}."
+msgstr ""
+
+#: src/app.ts
+msgid "a check is under way"
+msgstr ""
+
+#: src/app.ts
+msgid "a file's name ends {kinds}"
+msgstr ""
+
+#: src/app.ts
+msgid "a folder's edits are saved to it: commit with your own git"
+msgstr ""
+
+#: src/lsp/transport.ts
+msgid "A message from the language server couldn't be read."
+msgstr ""
+
+#: src/app.ts
+msgid "a new file"
+msgstr ""
+
+#: src/app.ts
+msgid "a new file, in a new folder {folder}/"
+msgstr ""
+
+#: src/app.ts
+msgid "a panel, from the {plugin} plugin"
+msgstr ""
+
+#: src/app.ts
+msgid "a panel, from the {plugin} plugin, in its own window"
+msgstr ""
+
+#: src/app.ts
+msgid "a path inside {folder}/, the folder opened"
+msgstr ""
+
+#: src/app.ts
+msgid "a path inside the project, without . or .. folders"
+msgstr ""
+
+#: src/app.ts
+msgid "a path makes its folders too"
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "A plugin runs walled off from Vienna: it can't see your sign-ins or other repositories' files, and its edits are only suggestions unless it may change your files. You'll be asked again if it changes."
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "A plugin runs walled off from Vienna: it can't see your sign-ins or other repositories' files, and its edits are only suggestions. You'll be asked again if it changes."
+msgstr ""
+
+#: src/lsp/workspace.ts
+msgid "A probe is already under way."
+msgstr ""
+
+#: src/app.ts
+msgid "a URL, or owner/name on GitHub"
+msgstr ""
+
+#: src/app.ts
+msgid "a view, from the {plugin} plugin"
+msgstr ""
+
+#: src/app.ts
+msgid "a view, from the {plugin} plugin, in its own window"
+msgstr ""
+
+#: src/ui/settings-dialog.ts
+msgid "Accounts"
+msgstr ""
+
+#. Search panel button: select all matches.
+#: src/editor/setup.ts
+msgid "All"
+msgstr ""
+
+#: src/editor/close-goals.ts
+msgid "Already looking."
+msgstr ""
+
+#. The Alt key's name on the keyboard.
+#: src/i18n/keys.ts
+msgid "Alt"
+msgstr ""
+
+#. A settings section.
+#: src/settings.ts
+msgid "Appearance"
+msgstr ""
+
+#. A group of mathematical symbols, in the symbol list.
+#: src/unicode.ts
+msgid "Arrows"
+msgstr ""
+
+#: src/ui/commit-dialog.ts
+msgid "Asking whether you can commit here…"
+msgstr ""
+
+#. Button: puts a detached panel back in Vienna's window.
+#: src/ui/detached.ts
+msgid "Back into Vienna"
+msgstr ""
+
+#: src/app.ts
+msgid "Back to the editor"
+msgstr ""
+
+#. A group of mathematical symbols, in the symbol list.
+#: src/unicode.ts
+msgid "Brackets"
+msgstr ""
+
+#: src/ui/settings-dialog.ts
+msgid "Browser cache"
+msgstr ""
+
+#: src/editor/server-edits.ts
+msgid "Can't rename"
+msgstr ""
+
+#: src/settings.ts
+msgid "Changing it reloads Vienna."
+msgstr ""
+
+#: src/app.ts
+msgid "Check every file"
+msgstr ""
+
+#: src/app.ts
+msgid "Check with the kernel"
+msgstr ""
+
+#: src/app.ts
+msgid "Checking {what}"
+msgstr ""
+
+#: src/app.ts
+msgid "Checking files…"
+msgstr ""
+
+#: src/app.ts
+#: src/ui/status.ts
+msgid "Checking…"
+msgstr ""
+
+#. Button: clears what a plugin keeps in the browser.
+#: src/ui/settings-dialog.ts
+msgid "Clear"
+msgstr ""
+
+#. Button: close a panel in the editor (search, go to line, rename).
+#. Button: close a plugin's view.
+#. Button: closes a dialog or panel.
+#. Button: closes a dialog or panel.
+#. Button: closes a dialog or panel.
+#: src/app.ts
+#: src/editor/setup.ts
+#: src/ui/commit-dialog.ts
+#: src/ui/page-text.ts
+#: src/ui/plugin-dialog.ts
+msgid "Close"
+msgstr ""
+
+#. Tooltip: closes the dialog; {key} is the key that does it.
+#: src/ui/page-text.ts
+msgid "Close ({key})"
+msgstr ""
+
+#: src/app.ts
+msgid "Close what's in reach"
+msgstr ""
+
+#: src/editor/close-goals.ts
+msgid "Closed the open goal."
+msgstr ""
+
+#. Disambiguating id; only Commit is shown. Button: commits the edits.
+#: src/ui/commit-dialog.ts
+msgid "Commit (button)"
+msgstr ""
+
+#. The commit dialog's title.
+#: src/ui/commit-dialog.ts
+msgid "Commit changes"
+msgstr ""
+
+#: src/app.ts
+msgid "Commit changes…"
+msgstr ""
+
+#: src/ui/commit-dialog.ts
+msgid "Committing…"
+msgstr ""
+
+#: src/app.ts
+msgid "compile {theory} and verify it"
+msgstr ""
+
+#: src/app.ts
+msgid "compiled, and verified first"
+msgstr ""
+
+#: src/app.ts
+msgid "Compiling {theory}…"
+msgstr ""
+
+#. Shown where a branch's name goes, for a folder's files copied into the browser.
+#: src/forge/folder.ts
+msgid "copy"
+msgstr ""
+
+#. What a plugin keeps in the browser.
+#: src/ui/settings-dialog.ts
+msgid "Couldn't clear it"
+msgstr ""
+
+#: src/forge/commit.ts
+msgid "Couldn't commit: {reason}"
+msgstr ""
+
+#: src/app.ts
+msgid "Couldn't create {path}: {reason}"
+msgstr ""
+
+#: src/forge/auth.ts
+msgid "Couldn't finish signing in to {name}: {reason}"
+msgstr ""
+
+#: src/edits.ts
+msgid "Couldn't keep your edits to {path} in this browser: {reason}"
+msgstr ""
+
+#: src/plugins/host.ts
+msgid "Couldn't load the plugin \"{name}\": {reason}"
+msgstr ""
+
+#: src/app.ts
+msgid "Couldn't look for goals in reach: {reason}"
+msgstr ""
+
+#: src/plugins/host.ts
+msgid "Couldn't open {title}: {reason}"
+msgstr ""
+
+#: src/forge/git.ts
+msgid "Couldn't reach {host}. If the server is up, it may not allow requests from this page: it needs to send Vienna's origin in Access-Control-Allow-Origin, on every answer."
+msgstr ""
+
+#: src/forge/http.ts
+msgid "Couldn't reach {name}. Check your connection."
+msgstr ""
+
+#: src/app.ts
+msgid "Couldn't read the plugins' files: {reason}"
+msgstr ""
+
+#: src/app.ts
+msgid "Couldn't read vienna.toml: {reason}"
+msgstr ""
+
+#. Ends “Couldn't finish signing in to …: ”. An HTTP status.
+#: src/forge/auth.ts
+msgid "couldn't read your account ({status})"
+msgstr ""
+
+#: src/edits.ts
+msgid "Couldn't save {path}: {reason}"
+msgstr ""
+
+#: src/plugins/host.ts
+msgid "Couldn't start {title}: {reason}"
+msgstr ""
+
+#: src/app.ts
+msgid "Create {path}"
+msgstr ""
+
+#: src/app.ts
+msgid "Created {path}"
+msgstr ""
+
+#. The Ctrl key's name on the keyboard.
+#: src/i18n/keys.ts
+msgid "Ctrl"
+msgstr ""
+
+#. Theme choice.
+#: src/settings.ts
+msgid "Dark"
+msgstr ""
+
+#. Button: moves a plugin's panel or view into a window of its own.
+#: src/ui/page-text.ts
+msgid "Detach"
+msgstr ""
+
+#. Button: moves a plugin's view into a new window.
+#: src/ui/page-text.ts
+msgid "Detach, into a window of its own"
+msgstr ""
+
+#. Button: discards your edits to a file.
+#: src/ui/commit-dialog.ts
+msgid "Discard"
+msgstr ""
+
+#: src/app.ts
+msgid "Discard all edits"
+msgstr ""
+
+#: src/app.ts
+msgid "Discard edits to this file"
+msgstr ""
+
+#: src/ui/commit-dialog.ts
+msgid "Discard your edits to {file}"
+msgstr ""
+
+#. Button: sets aside the news that a plugin broke.
+#: src/ui/status.ts
+msgid "Dismiss"
+msgstr ""
+
+#: src/app.ts
+msgid "Download {file}"
+msgstr ""
+
+#: src/app.ts
+msgid "Download this file"
+msgstr ""
+
+#: src/plugins/host.ts
+msgid "Downloading {title}'s files: {loaded} of {total}…"
+msgstr ""
+
+#: src/plugins/host.ts
+msgid "Downloading {title}'s files: {loaded}…"
+msgstr ""
+
+#: src/app.ts
+msgid "Downloading files…"
+msgstr ""
+
+#: src/ui/divider.ts
+msgid "Drag to resize; double-click to reset"
+msgstr ""
+
+#: src/app.ts
+msgid "drops your edits to {name}, not saved"
+msgstr ""
+
+#. A commit's message, made for the person to change.
+#: src/ui/commit-dialog.ts
+msgid "Edit {file}"
+msgstr ""
+
+#. A file has unsaved edits.
+#: src/ui/files.ts
+msgid "edited"
+msgstr ""
+
+#: src/editor/close-goals.ts
+msgid "Edited while looking; try again."
+msgstr ""
+
+#. The text editor's accessible name.
+#: src/editor/setup.ts
+msgid "Editor"
+msgstr ""
+
+#: src/app.ts
+msgid "edits are already saved"
+msgstr ""
+
+#. The Enter key's name on the keyboard.
+#: src/i18n/keys.ts
+msgid "Enter"
+msgstr ""
+
+#: src/main.ts
+msgid "Enter a repository as owner/name (on GitHub), or paste its URL."
+msgstr ""
+
+#. The Esc key's name on the keyboard.
+#: src/i18n/keys.ts
+msgid "Esc"
+msgstr ""
+
+#. Heading: example repositories.
+#: src/ui/page-text.ts
+msgid "Examples"
+msgstr ""
+
+#: src/app.ts
+msgid "Fetching the file list…"
+msgstr ""
+
+#. Palette note: this entry is a file, to open.
+#: src/app.ts
+msgid "file"
+msgstr ""
+
+#: src/ui/page-text.ts
+msgid "Files"
+msgstr ""
+
+#: src/ui/settings-dialog.ts
+msgid "Files downloaded for the plugin, and files it fetched, kept so they needn't be fetched again. Cleared, they're fetched again when needed."
+msgstr ""
+
+#. “It” is a plugin.
+#: src/ui/plugin-dialog.ts
+msgid "Files it fetched (packages, say), so it needn't fetch them again. Only it can read them, but in any repository that uses it: what it keeps while one is open, it can read while another is."
+msgstr ""
+
+#. {name} is an unknown in a proof, like ?b.
+#: src/editor/code-actions.ts
+msgid "Fill in {name}"
+msgstr ""
+
+#. {name} is an unknown in a proof, like ?b.
+#: src/editor/code-actions.ts
+msgid "Fill in {name} everywhere"
+msgstr ""
+
+#: src/app.ts
+msgid "Find in files…"
+msgstr ""
+
+#: src/app.ts
+msgid "Find references"
+msgstr ""
+
+#. Shown where a branch's name goes, for a folder that isn't a git checkout.
+#: src/forge/folder.ts
+msgid "folder"
+msgstr ""
+
+#: src/app.ts
+msgid "Format document"
+msgstr ""
+
+#: src/app.ts
+msgid "Format selection"
+msgstr ""
+
+#. Button: show a plugin's view full width, not beside the editor.
+#: src/app.ts
+msgid "Full width"
+msgstr ""
+
+#: src/forge/commit.ts
+msgid "GitHub didn't commit: {reason}"
+msgstr ""
+
+#: src/ui/commit-dialog.ts
+msgid "Give Vienna access"
+msgstr ""
+
+#: src/main.ts
+msgid "Give Vienna access to a repository"
+msgstr ""
+
+#. Go-to-line panel button: go to the line.
+#: src/editor/setup.ts
+msgid "Go"
+msgstr ""
+
+#. What the search box finds.
+#: src/ui/page-text.ts
+msgid "Go to a theorem, file or command"
+msgstr ""
+
+#: src/app.ts
+msgid "Go to definition"
+msgstr ""
+
+#: src/app.ts
+msgid "Go to proof"
+msgstr ""
+
+#: src/app.ts
+msgid "Go to symbol in any file…"
+msgstr ""
+
+#: src/app.ts
+msgid "Go to symbol in file…"
+msgstr ""
+
+#. A group of mathematical symbols, in the symbol list. Greek letters.
+#: src/unicode.ts
+msgid "Greek"
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "Has Vienna download {downloads} on every visit, each checked against a fixed hash."
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "Has Vienna download {downloads}, each checked against a fixed hash."
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "Has Vienna download {downloads}, once, each checked against a fixed hash."
+msgstr ""
+
+#. Palette command; title is a plugin's view or panel.
+#: src/app.ts
+msgid "Hide {title}"
+msgstr ""
+
+#: src/app.ts
+msgid "Hide file list"
+msgstr ""
+
+#: src/app.ts
+msgid "Insert symbol…"
+msgstr ""
+
+#. Tooltip of Detach: moves a plugin's panel into a new window.
+#: src/ui/page-text.ts
+msgid "Into a window of its own"
+msgstr ""
+
+#: src/app.ts
+msgid "keeps your edits"
+msgstr ""
+
+#: src/ui/credentials.ts
+msgid "Kept in this browser, and sent only to {host}. An access token is better than your password, where the server has them."
+msgstr ""
+
+#. A settings section.
+#: src/settings.ts
+msgid "Language"
+msgstr ""
+
+#. A group of mathematical symbols, in the symbol list. Letter-like symbols: ℕ, ℝ, ℓ, ℵ.
+#: src/unicode.ts
+msgid "Letters"
+msgstr ""
+
+#. Theme choice.
+#: src/settings.ts
+msgid "Light"
+msgstr ""
+
+#: src/app.ts
+msgid "line {line}"
+msgstr ""
+
+#. Heading: projects in a folder on this computer.
+#: src/ui/page-text.ts
+msgid "Local"
+msgstr ""
+
+#. A group of mathematical symbols, in the symbol list.
+#: src/unicode.ts
+msgid "Logic"
+msgstr ""
+
+#: src/app.ts
+msgid "Looking for goals in reach…"
+msgstr ""
+
+#: src/app.ts
+msgid "Looking…"
+msgstr ""
+
+#. Search panel option.
+#: src/editor/setup.ts
+msgid "Match case"
+msgstr ""
+
+#. Language choice: the browser's language.
+#: src/settings.ts
+msgid "Match my browser"
+msgstr ""
+
+#. A plugin may change files.
+#: src/ui/plugin-dialog.ts
+msgid "May change your files directly, not only suggest changes; Undo takes its changes back."
+msgstr ""
+
+#. A plugin may keep files.
+#: src/ui/plugin-dialog.ts
+msgid "May keep files in this browser between visits, shared by every repository using it."
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "May reach {sites}, and so could tell when, and from where, this repository is opened."
+msgstr ""
+
+#. A plugin may reach any site.
+#: src/ui/plugin-dialog.ts
+msgid "May reach any site, and so could tell when, and from where, this repository is opened."
+msgstr ""
+
+#. A commit message, typed below.
+#: src/ui/commit-dialog.ts
+msgid "Message"
+msgstr ""
+
+#. Palette entry, shown disabled with why the path typed can't be a new file.
+#: src/app.ts
+msgid "New file"
+msgstr ""
+
+#: src/app.ts
+msgid "New file…"
+msgstr ""
+
+#. Search panel button: the next match.
+#: src/editor/setup.ts
+msgid "Next"
+msgstr ""
+
+#: src/app.ts
+msgid "Next open goal"
+msgstr ""
+
+#: src/app.ts
+msgid "Next problem"
+msgstr ""
+
+#. Ends “GitHub didn't commit: ”.
+#: src/forge/commit.ts
+msgid "no commit came back"
+msgstr ""
+
+#: src/editor/code-actions.ts
+msgid "No matches for “{query}”"
+msgstr ""
+
+#: src/app.ts
+msgid "No name in any file matches"
+msgstr ""
+
+#. A plugin has no network access.
+#: src/ui/plugin-dialog.ts
+msgid "No network access."
+msgstr ""
+
+#: src/editor/close-goals.ts
+msgid "No open goals in this proof."
+msgstr ""
+
+#: src/editor/close-goals.ts
+msgid "No open goals to look for: each has a named unknown."
+msgstr ""
+
+#: src/ui/status.ts
+msgid "No problems"
+msgstr ""
+
+#: src/app.ts
+msgid "No references to {name} found"
+msgstr ""
+
+#: src/app.ts
+msgid "No references to this name found"
+msgstr ""
+
+#: src/editor/close-goals.ts
+msgid "Not checked yet."
+msgstr ""
+
+#. Button: doesn't run the plugins, for now.
+#: src/ui/plugin-dialog.ts
+msgid "Not now"
+msgstr ""
+
+#. A plugin isn't running.
+#: src/ui/plugin-dialog.ts
+msgid "Not running."
+msgstr ""
+
+#: src/ui/settings-dialog.ts
+msgid "Not signed in"
+msgstr ""
+
+#. A plugin keeps nothing in the browser.
+#: src/ui/settings-dialog.ts
+msgid "Nothing"
+msgstr ""
+
+#: src/app.ts
+msgid "Nothing declared"
+msgstr ""
+
+#: src/app.ts
+msgid "Nothing declared in this file"
+msgstr ""
+
+#: src/app.ts
+msgid "Nothing here yet"
+msgstr ""
+
+#: src/ui/palette.ts
+msgid "Nothing matches “{query}”."
+msgstr ""
+
+#: src/app.ts
+msgid "Nothing named in any file"
+msgstr ""
+
+#. A plugin's setting, switched off.
+#: src/ui/settings-dialog.ts
+msgid "Off"
+msgstr ""
+
+#. A plugin's setting, switched on.
+#: src/ui/settings-dialog.ts
+msgid "On"
+msgstr ""
+
+#: src/app.ts
+msgid "on this computer"
+msgstr ""
+
+#. Disambiguating id; only the word Open is shown. Button: opens the repository typed.
+#: src/ui/page-text.ts
+msgid "Open (a repository)"
+msgstr ""
+
+#. Button: lets Vienna open the folder again.
+#: src/main.ts
+msgid "Open {folder}"
+msgstr ""
+
+#: src/ui/page-text.ts
+msgid "Open a local project"
+msgstr ""
+
+#: src/app.ts
+msgid "Open folder…"
+msgstr ""
+
+#: src/app.ts
+msgid "open goals one rule closes"
+msgstr ""
+
+#. A link to the repository on its forge (GitHub, say).
+#: src/forge/commit.ts
+msgid "Open it on {name}"
+msgstr ""
+
+#: src/app.ts
+msgid "Open repository…"
+msgstr ""
+
+#. A group of mathematical symbols, in the symbol list.
+#: src/unicode.ts
+msgid "Operators"
+msgstr ""
+
+#: src/app.ts
+msgid "or {shortcut}, once there are no problems"
+msgstr ""
+
+#: src/app.ts
+msgid "or type @ here"
+msgstr ""
+
+#: src/app.ts
+msgid "or type / here"
+msgstr ""
+
+#: src/app.ts
+msgid "or type \\ here, or \\name in the editor"
+msgstr ""
+
+#: src/app.ts
+msgid "or type # here"
+msgstr ""
+
+#: src/ui/page-text.ts
+msgid "Outline"
+msgstr ""
+
+#. Button: saves your version over files changed outside Vienna.
+#: src/ui/status.ts
+msgid "Overwrite"
+msgstr ""
+
+#. Placeholder: a repository, as owner/name on GitHub, or a URL.
+#: src/ui/page-text.ts
+msgid "owner/name, or a repository's URL"
+msgstr ""
+
+#: src/app.ts
+msgid "partial listing"
+msgstr ""
+
+#: src/ui/credentials.ts
+msgid "Password or token"
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "Plugin \"{name}\" has no {field}."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "Plugin \"{name}\" isn't a table."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "Plugin \"{name}\": \"{url}\" isn't a URL."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "Plugin \"{name}\": plugins from the repository itself ({path}) aren't supported yet; name it by {url}."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "Plugin \"{name}\": Vienna loads plugins only over https (or http from this computer)."
+msgstr ""
+
+#: src/ui/page-text.ts
+msgid "Plugin panel"
+msgstr ""
+
+#: src/ui/page-text.ts
+msgid "Plugin view"
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "Plugins"
+msgstr ""
+
+#: src/app.ts
+msgid "Plugins…"
+msgstr ""
+
+#: src/editor/code-actions.ts
+msgid "Preview of the highlighted suggestion"
+msgstr ""
+
+#. Search panel button: the previous match.
+#: src/editor/setup.ts
+msgid "Previous"
+msgstr ""
+
+#: src/app.ts
+msgid "Previous open goal"
+msgstr ""
+
+#: src/app.ts
+msgid "Previous problem"
+msgstr ""
+
+#: src/app.ts
+msgid "read-only"
+msgstr ""
+
+#: src/forge/git.ts
+msgid "Reading {host} with git failed: {reason}"
+msgstr ""
+
+#: src/app.ts
+msgid "Reading the outline…"
+msgstr ""
+
+#: src/app.ts
+msgid "Reading…"
+msgstr ""
+
+#. Heading: repositories opened lately.
+#: src/ui/page-text.ts
+msgid "Recent"
+msgstr ""
+
+#. Search panel option: search by regular expression.
+#: src/editor/setup.ts
+msgid "Regexp"
+msgstr ""
+
+#. A group of mathematical symbols, in the symbol list.
+#: src/unicode.ts
+msgid "Relations"
+msgstr ""
+
+#. Button: reads files changed outside Vienna again.
+#: src/ui/status.ts
+msgid "Reload"
+msgstr ""
+
+#: src/app.ts
+msgid "Reload from the repository"
+msgstr ""
+
+#: src/app.ts
+msgid "Remove this new file"
+msgstr ""
+
+#. Button: rename a name everywhere it's used.
+#: src/editor/setup.ts
+msgid "Rename"
+msgstr ""
+
+#: src/app.ts
+msgid "Rename symbol…"
+msgstr ""
+
+#. Search panel button: replace this match.
+#: src/editor/setup.ts
+msgid "Replace"
+msgstr ""
+
+#. Search panel button.
+#: src/editor/setup.ts
+msgid "Replace all"
+msgstr ""
+
+#. Button: choose which repositories Vienna may reach, on the forge.
+#: src/ui/settings-dialog.ts
+msgid "Repositories"
+msgstr ""
+
+#: src/ui/page-text.ts
+msgid "Repository"
+msgstr ""
+
+#: src/app.ts
+msgid "Resize the panel"
+msgstr ""
+
+#: src/app.ts
+msgid "Resize the view"
+msgstr ""
+
+#. Button: runs a plugin that stopped or broke afresh.
+#: src/ui/status.ts
+msgid "Restart"
+msgstr ""
+
+#. The search's results.
+#: src/ui/page-text.ts
+msgid "Results"
+msgstr ""
+
+#: src/ui/status.ts
+msgid "Run the plugin again, from the start"
+msgstr ""
+
+#. A plugin is running.
+#: src/ui/plugin-dialog.ts
+msgid "Running."
+msgstr ""
+
+#: src/ui/status.ts
+msgid "Save your version over the folder's"
+msgstr ""
+
+#. After the branch's name: the file list shown is one saved earlier.
+#: src/app.ts
+msgid "saved copy"
+msgstr ""
+
+#: src/app.ts
+msgid "saved to the folder"
+msgstr ""
+
+#. A group of mathematical symbols, in the symbol list. Subscript and superscript digits: ₀, ¹.
+#: src/unicode.ts
+msgid "Scripts"
+msgstr ""
+
+#. Shown small under a message saying how a proof search ended: what it's from.
+#: src/lsp/diagnostics.ts
+msgid "search"
+msgstr ""
+
+#. Noun: the search box.
+#: src/ui/page-text.ts
+msgid "Search"
+msgstr ""
+
+#. Shown after a line while a proof search runs.
+#: src/editor/code-actions.ts
+msgid "searching…"
+msgstr ""
+
+#: src/app.ts
+msgid "Searching…"
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "Sees {files} in this repository."
+msgstr ""
+
+#. A plugin sees every file.
+#: src/ui/plugin-dialog.ts
+msgid "Sees every file in this repository."
+msgstr ""
+
+#. A plugin sees no files.
+#: src/ui/plugin-dialog.ts
+msgid "Sees no files."
+msgstr ""
+
+#. A group of mathematical symbols, in the symbol list.
+#: src/unicode.ts
+msgid "Sets"
+msgstr ""
+
+#: src/ui/page-text.ts
+msgid "Settings"
+msgstr ""
+
+#: src/app.ts
+msgid "Settings…"
+msgstr ""
+
+#. The Shift key's name on the keyboard.
+#: src/i18n/keys.ts
+msgid "Shift"
+msgstr ""
+
+#. Palette command; title is a plugin's view or panel.
+#: src/app.ts
+msgid "Show {title}"
+msgstr ""
+
+#: src/app.ts
+msgid "Show file list"
+msgstr ""
+
+#: src/app.ts
+msgid "Show suggestions"
+msgstr ""
+
+#: src/app.ts
+msgid "Showing the file list saved {when}."
+msgstr ""
+
+#. Button: show a plugin's view beside the editor.
+#: src/app.ts
+msgid "Side by side"
+msgstr ""
+
+#: src/ui/settings-dialog.ts
+msgid "Sign in"
+msgstr ""
+
+#: src/main.ts
+#: src/ui/commit-dialog.ts
+msgid "Sign in to {forge}"
+msgstr ""
+
+#: src/ui/credentials.ts
+msgid "Sign in to {host}"
+msgstr ""
+
+#: src/forge/commit.ts
+#: src/forge/git.ts
+msgid "Sign in to {name} to commit."
+msgstr ""
+
+#: src/ui/settings-dialog.ts
+msgid "Sign in to open private repositories, and to commit."
+msgstr ""
+
+#: src/ui/commit-dialog.ts
+msgid "Sign in to the forge"
+msgstr ""
+
+#: src/ui/settings-dialog.ts
+msgid "Sign out"
+msgstr ""
+
+#: src/ui/settings-dialog.ts
+msgid "Signed in"
+msgstr ""
+
+#: src/ui/settings-dialog.ts
+msgid "Signed in as {user}"
+msgstr ""
+
+#: src/forge/auth.ts
+msgid "Signing in to {host} isn't set up."
+msgstr ""
+
+#: src/forge/auth.ts
+msgid "Signing in to {name} was cancelled."
+msgstr ""
+
+#: src/app.ts
+msgid "signing in to {origin} isn't set up on this site"
+msgstr ""
+
+#. A download's size, in brackets after its name.
+#: src/ui/plugin-dialog.ts
+msgid "size not given"
+msgstr ""
+
+#: src/app.ts
+msgid "slow, and memory-hungry on large projects"
+msgstr ""
+
+#: src/app.ts
+msgid "Some edits couldn't be saved, so Vienna is staying here: download them first, or try again."
+msgstr ""
+
+#. {changed} and {made} are lists of file names: files edited here, and files made here.
+#: src/forge/commit.ts
+msgid "Someone else has made {made} since you started {madeCount, plural, one {it} other {them}}, so committing would overwrite someone else's work. Nothing was committed, and your edits are still here."
+msgstr ""
+
+#: src/main.ts
+msgid "Something went wrong opening {repo}: {reason}"
+msgstr ""
+
+#: src/ui/status.ts
+msgid "Starting the checker…"
+msgstr ""
+
+#. Why signing in failed, when the forge gave only an HTTP status.
+#: src/forge/auth.ts
+msgid "status {status}"
+msgstr ""
+
+#. Why an edit couldn't be kept in the browser, when the browser gives no reason.
+#: src/store.ts
+msgid "storage failed"
+msgstr ""
+
+#. A suggested change to a proof.
+#: src/editor/code-actions.ts
+msgid "Suggestion"
+msgstr ""
+
+#. The menu of suggested changes to a proof.
+#: src/editor/code-actions.ts
+msgid "Suggestions"
+msgstr ""
+
+#. Heading in the symbol list: the general table of symbols.
+#: src/editor/notation.ts
+msgid "Symbols"
+msgstr ""
+
+#. Theme choice: follow the operating system's.
+#: src/settings.ts
+msgid "System"
+msgstr ""
+
+#: src/ui/status.ts
+msgid "Take the folder's version"
+msgstr ""
+
+#: src/ui/status.ts
+msgid "Take the folder's version, dropping your edits that weren't saved"
+msgstr ""
+
+#: src/app.ts
+msgid "that file already exists"
+msgstr ""
+
+#: src/forge/git.ts
+#: src/forge/readers.ts
+msgid "That repository is empty."
+msgstr ""
+
+#: src/forge/auth.ts
+msgid "That sign-in had expired, or didn't start here. Try again."
+msgstr ""
+
+#: src/app.ts
+msgid "The browser didn't open a window for {title}: allow Vienna pop-ups to detach it."
+msgstr ""
+
+#: src/ui/status.ts
+msgid "The checker couldn't start"
+msgstr ""
+
+#: src/ui/status.ts
+msgid "The checker stopped: reload to start it again"
+msgstr ""
+
+#: src/lsp/workspace.ts
+msgid "The file changed before the probe."
+msgstr ""
+
+#: src/forge/folder.ts
+msgid "the folder already has a file {path}"
+msgstr ""
+
+#: src/app.ts
+msgid "The kernel check failed: {reason}"
+msgstr ""
+
+#: src/kernel/kernel.ts
+msgid "The kernel failed to start."
+msgstr ""
+
+#. {reason} and {phase} are the kernel's own words.
+#: src/kernel/kernel.ts
+msgid "The kernel rejected {theory}: {reason} ({phase})"
+msgstr ""
+
+#. {size} is the compiled file's size; {compile} and {check} are times.
+#: src/kernel/kernel.ts
+msgid "The kernel verified {theory}: {size}, compiled in {compile}, checked in {check}"
+msgstr ""
+
+#: src/kernel/kernel.ts
+msgid "The kernel's answer couldn't be read."
+msgstr ""
+
+#: src/lsp/transport.ts
+msgid "The language server failed."
+msgstr ""
+
+#: src/editor/close-goals.ts
+msgid "The open goal isn't in reach."
+msgstr ""
+
+#. The colour theme setting.
+#: src/settings.ts
+msgid "Theme"
+msgstr ""
+
+#: src/forge/readers.ts
+msgid "There are no commits on {ref}."
+msgstr ""
+
+#: src/editor/server-edits.ts
+msgid "there's no name here."
+msgstr ""
+
+#: src/forge/folder.ts
+msgid "This browser doesn't remember that folder any more. Open it again."
+msgstr ""
+
+#: src/store.ts
+msgid "This browser isn't keeping Vienna's data, so edits will be lost on reload."
+msgstr ""
+
+#: src/app.ts
+msgid "This is open in another tab too: edits in one can overwrite the other's."
+msgstr ""
+
+#. Heading in the symbol list: the project's own notation.
+#: src/editor/notation.ts
+msgid "This project"
+msgstr ""
+
+#: src/app.ts
+msgid "This project is too large to check every file at once, so plugins see only the files checked so far."
+msgstr ""
+
+#: src/app.ts
+msgid "This repository is too large for {origin} to list in full, so some files are missing here. Opening a folder within it (owner/name/folder) may list all of that folder."
+msgstr ""
+
+#: src/ui/plugin-dialog.ts
+msgid "This repository's vienna.toml names these plugins."
+msgstr ""
+
+#: src/app.ts
+msgid "To {ref} on {repo}, as one commit:"
+msgstr ""
+
+#: src/ui/commit-dialog.ts
+msgid "Try again"
+msgstr ""
+
+#: src/app.ts
+msgid "type a path, ending {kinds}"
+msgstr ""
+
+#: src/app.ts
+msgid "Type what to find in every file"
+msgstr ""
+
+#. How much a plugin keeps in the browser isn't known.
+#: src/ui/settings-dialog.ts
+msgid "Unknown"
+msgstr ""
+
+#: src/ui/files.ts
+msgid "Unsaved edits in this browser"
+msgstr ""
+
+#: src/ui/credentials.ts
+msgid "User name"
+msgstr ""
+
+#. {name} is a file's name, an image's, say.
+#: src/app.ts
+msgid "Vienna doesn't open {name}."
+msgstr ""
+
+#: src/store.ts
+msgid "Vienna is open in an older tab: close it and reload this one to keep saving edits."
+msgstr ""
+
+#: src/forge/commit.ts
+msgid "Vienna isn't allowed to write to {repo}: give its GitHub App access to the repository."
+msgstr ""
+
+#: src/forge/folder.ts
+msgid "Vienna needs your permission to open {folder} again."
+msgstr ""
+
+#: src/store.ts
+msgid "Vienna was updated in another tab: reload this one to keep saving edits."
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "vienna.toml can't be read: {reason}"
+msgstr ""
+
+#: src/plugins/manifest.ts
+msgid "vienna.toml: {field} isn't a table."
+msgstr ""
+
+#: src/settings.ts
+msgid "Vienna's language"
+msgstr ""
+
+#. Search panel option: match whole words only.
+#: src/editor/setup.ts
+msgid "Whole word"
+msgstr ""
+
+#: src/forge/commit.ts
+msgid "Your {name} account can't push to {repo}."
+msgstr ""

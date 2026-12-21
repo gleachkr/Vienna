@@ -4,9 +4,11 @@
     "ignoreUnknown": true,
     "includes": [
       "src/**",
+      "!src/locales",
       "scripts/**",
       "tests/**",
       "plugins/**",
+      "!plugins/*/locales",
       "*.json",
       "index.html"
     ]

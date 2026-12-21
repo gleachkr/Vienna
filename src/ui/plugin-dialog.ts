@@ -4,10 +4,11 @@
 // letting in (notes/PLUGINS.md, "Lifecycle"). Opened again from the
 // palette ("Plugins…"), it changes the answer.
 
+import { i18n } from "../i18n";
 import type { LoadedPlugin } from "../plugins/host";
 import type { ResourceSpec } from "../plugins/manifest";
 import { storageWorks } from "../store";
-import { megabytes, plural } from "../text";
+import { megabytes } from "../text";
 import { closeOnBackdrop } from "./dialog";
 
 export class PluginDialog {
@@ -22,10 +23,14 @@ export class PluginDialog {
     const header = document.createElement("header");
     const title = document.createElement("h2");
     title.id = "plugins-title";
-    title.textContent = "Plugins";
+    title.textContent = i18n.t("Plugins");
     const close = document.createElement("button");
     close.type = "button";
-    close.textContent = "Close";
+    close.textContent = i18n.t(
+      "Close",
+      {},
+      { comment: "Button: closes a dialog or panel." },
+    );
     close.addEventListener("click", () => this.settle(false));
     header.append(title, close);
     this.body = document.createElement("div");
@@ -71,8 +76,11 @@ export class PluginDialog {
     const intro = document.createElement("p");
     intro.className = "description";
     intro.textContent = running
-      ? "This repository's vienna.toml names these plugins."
-      : `This repository's vienna.toml names ${plugins.length === 1 ? "a plugin" : "plugins"}. Run ${plugins.length === 1 ? "it" : "them"}?`;
+      ? i18n.t("This repository's vienna.toml names these plugins.")
+      : i18n.t(
+          "{count, plural, one {This repository's vienna.toml names a plugin. Run it?} other {This repository's vienna.toml names plugins. Run them?}}",
+          { count: plugins.length },
+        );
 
     const list = document.createElement("ul");
     list.className = "plugin-list";
@@ -93,15 +101,38 @@ export class PluginDialog {
       const sees = document.createElement("span");
       sees.className = "plugin-detail";
       sees.textContent = !descriptor.files.length
-        ? "Sees no files."
+        ? i18n.t("Sees no files.", {}, { comment: "A plugin sees no files." })
         : descriptor.files.some((glob) => glob === "*" || glob === "**")
-          ? "Sees every file in this repository."
-          : `Sees ${descriptor.files.join(", ")} in this repository.`;
+          ? i18n.t(
+              "Sees every file in this repository.",
+              {},
+              {
+                comment: "A plugin sees every file.",
+              },
+            )
+          : i18n.t("Sees {files} in this repository.", {
+              files: descriptor.files.join(", "),
+            });
       const reaches = document.createElement("span");
       reaches.className = "plugin-detail";
       reaches.textContent = !descriptor.network.length
-        ? "No network access."
-        : `May reach ${descriptor.network.includes("*") ? "any site" : descriptor.network.join(", ")}, and so could tell when, and from where, this repository is opened.`;
+        ? i18n.t(
+            "No network access.",
+            {},
+            {
+              comment: "A plugin has no network access.",
+            },
+          )
+        : descriptor.network.includes("*")
+          ? i18n.t(
+              "May reach any site, and so could tell when, and from where, this repository is opened.",
+              {},
+              { comment: "A plugin may reach any site." },
+            )
+          : i18n.t(
+              "May reach {sites}, and so could tell when, and from where, this repository is opened.",
+              { sites: descriptor.network.join(", ") },
+            );
       item.append(name, from, sees, reaches);
       if (descriptor.resources.length) {
         const downloads = document.createElement("span");
@@ -119,23 +150,38 @@ export class PluginDialog {
       if (descriptor.permissions.includes("cache")) {
         const keeps = document.createElement("span");
         keeps.className = "plugin-detail";
-        keeps.textContent =
-          "May keep files in this browser between visits, shared by every repository using it.";
-        keeps.title =
-          "Files it fetched (packages, say), so it needn't fetch them again. Only it can read them, but in any repository that uses it: what it keeps while one is open, it can read while another is.";
+        keeps.textContent = i18n.t(
+          "May keep files in this browser between visits, shared by every repository using it.",
+          {},
+          { comment: "A plugin may keep files." },
+        );
+        keeps.title = i18n.t(
+          "Files it fetched (packages, say), so it needn't fetch them again. Only it can read them, but in any repository that uses it: what it keeps while one is open, it can read while another is.",
+          {},
+          { comment: "“It” is a plugin." },
+        );
         item.append(keeps);
       }
       if (descriptor.permissions.includes("edit")) {
         const edits = document.createElement("span");
         edits.className = "plugin-detail";
-        edits.textContent =
-          "May change your files directly, not only suggest changes; Undo takes its changes back.";
+        edits.textContent = i18n.t(
+          "May change your files directly, not only suggest changes; Undo takes its changes back.",
+          {},
+          { comment: "A plugin may change files." },
+        );
         item.append(edits);
       }
       if (running) {
         const state = document.createElement("span");
         state.className = "plugin-detail";
-        state.textContent = running(plugin) ? "Running." : "Not running.";
+        state.textContent = running(plugin)
+          ? i18n.t("Running.", {}, { comment: "A plugin is running." })
+          : i18n.t(
+              "Not running.",
+              {},
+              { comment: "A plugin isn't running." },
+            );
         item.append(state);
       }
       list.append(item);
@@ -150,15 +196,27 @@ export class PluginDialog {
     const run = document.createElement("button");
     run.type = "button";
     run.className = "primary";
-    run.textContent = plugins.length === 1 ? "Run it" : "Run them";
+    run.textContent = i18n.t(
+      "{count, plural, one {Run it} other {Run them}}",
+      { count: plugins.length },
+      { comment: "Button: runs the plugin(s)." },
+    );
     run.addEventListener("click", () => this.settle(true));
     const no = document.createElement("button");
     no.type = "button";
     no.textContent = running
-      ? plugins.length === 1
-        ? "Stop it"
-        : "Stop them"
-      : "Not now";
+      ? i18n.t(
+          "{count, plural, one {Stop it} other {Stop them}}",
+          { count: plugins.length },
+          { comment: "Button: stops the plugin(s)." },
+        )
+      : i18n.t(
+          "Not now",
+          {},
+          {
+            comment: "Button: doesn't run the plugins, for now.",
+          },
+        );
     no.addEventListener("click", () => this.settle(false));
     actions.append(run, no);
     this.body.replaceChildren(intro, list, note, actions);
@@ -195,20 +253,52 @@ export function downloadsText(
     byHost.set(host, entry);
   }
   const parts = [...byHost].map(([host, { names, bytes }]) => {
-    const what =
-      names.length > 3 ? plural(names.length, "file") : names.join(", ");
-    const size = ` (${bytes === null ? "size not given" : megabytes(bytes)})`;
-    return host ? `${what} from ${host}${size}` : `${what}${size}`;
+    const files =
+      names.length > 3
+        ? i18n.t("{count, plural, one {# file} other {# files}}", {
+            count: names.length,
+          })
+        : names.join(", ");
+    const size =
+      bytes === null
+        ? i18n.t(
+            "size not given",
+            {},
+            {
+              comment: "A download's size, in brackets after its name.",
+            },
+          )
+        : megabytes(bytes);
+    return host
+      ? i18n.t("{files} from {host} ({size})", { files, host, size })
+      : i18n.t("{files} ({size})", { files, size });
   });
   const sizes = resources.map((r) => r.size);
   const total = sizes.every((s) => s !== undefined)
     ? sizes.reduce((sum: number, s) => sum + (s ?? 0), 0)
     : null;
-  const all =
-    total !== null && byHost.size > 1 ? `, ${megabytes(total)} in all` : "";
-  const when =
-    kept === true ? ", once," : kept === false ? " on every visit," : ",";
-  return `Has Vienna download ${parts.join("; ")}${all}${when} each checked against a fixed hash.`;
+  const each = parts.join("; ");
+  const downloads =
+    total !== null && byHost.size > 1
+      ? i18n.t("{downloads}, {total} in all", {
+          downloads: each,
+          total: megabytes(total),
+        })
+      : each;
+  return kept === true
+    ? i18n.t(
+        "Has Vienna download {downloads}, once, each checked against a fixed hash.",
+        { downloads },
+      )
+    : kept === false
+      ? i18n.t(
+          "Has Vienna download {downloads} on every visit, each checked against a fixed hash.",
+          { downloads },
+        )
+      : i18n.t(
+          "Has Vienna download {downloads}, each checked against a fixed hash.",
+          { downloads },
+        );
 }
 
 /** The note under the plugins: what walls them off, and what doesn't. */
@@ -216,5 +306,11 @@ export function noteText(plugins: readonly LoadedPlugin[]): string {
   const edits = plugins.some((p) =>
     p.descriptor.permissions.includes("edit"),
   );
-  return `A plugin runs walled off from Vienna: it can't see your sign-ins or other repositories' files, and its edits are only suggestions${edits ? " unless it may change your files" : ""}. You'll be asked again if it changes.`;
+  return edits
+    ? i18n.t(
+        "A plugin runs walled off from Vienna: it can't see your sign-ins or other repositories' files, and its edits are only suggestions unless it may change your files. You'll be asked again if it changes.",
+      )
+    : i18n.t(
+        "A plugin runs walled off from Vienna: it can't see your sign-ins or other repositories' files, and its edits are only suggestions. You'll be asked again if it changes.",
+      );
 }

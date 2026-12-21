@@ -4,6 +4,7 @@
 // forge whether this account can commit here, and says so if not.
 
 import type { Refusal } from "../forge/commit";
+import { i18n } from "../i18n";
 import { closeOnBackdrop } from "./dialog";
 
 export interface CommitFile {
@@ -44,10 +45,20 @@ export class CommitDialog {
     const header = document.createElement("header");
     const title = document.createElement("h2");
     title.id = "commit-title";
-    title.textContent = "Commit changes";
+    title.textContent = i18n.t(
+      "Commit changes",
+      {},
+      {
+        comment: "The commit dialog's title.",
+      },
+    );
     const close = document.createElement("button");
     close.type = "button";
-    close.textContent = "Close";
+    close.textContent = i18n.t(
+      "Close",
+      {},
+      { comment: "Button: closes a dialog or panel." },
+    );
     close.addEventListener("click", () => this.close());
     header.append(title, close);
     this.body = document.createElement("div");
@@ -140,10 +151,16 @@ export class CommitDialog {
       name.textContent = file.label;
       const discard = document.createElement("button");
       discard.type = "button";
-      discard.textContent = "Discard";
+      discard.textContent = i18n.t(
+        "Discard",
+        {},
+        {
+          comment: "Button: discards your edits to a file.",
+        },
+      );
       discard.setAttribute(
         "aria-label",
-        `Discard your edits to ${file.label}`,
+        i18n.t("Discard your edits to {file}", { file: file.label }),
       );
       discard.dataset.path = file.path;
       discard.disabled = this.state === "committing";
@@ -154,7 +171,7 @@ export class CommitDialog {
     parts.push(list);
 
     if (this.state === "checking") {
-      parts.push(note("Asking whether you can commit here…"));
+      parts.push(note(i18n.t("Asking whether you can commit here…")));
     } else if (this.state === "refused" && this.refusal) {
       parts.push(this.renderRefusal(this.refusal));
     }
@@ -163,7 +180,13 @@ export class CommitDialog {
       const form = document.createElement("form");
       form.className = "commit-form";
       const label = document.createElement("label");
-      label.textContent = "Message";
+      label.textContent = i18n.t(
+        "Message",
+        {},
+        {
+          comment: "A commit message, typed below.",
+        },
+      );
       const area = document.createElement("textarea");
       area.rows = 3;
       area.value = this.message;
@@ -185,7 +208,17 @@ export class CommitDialog {
       button.className = "primary";
       button.disabled = this.state === "committing" || !this.message.trim();
       button.textContent =
-        this.state === "committing" ? "Committing…" : "Commit";
+        this.state === "committing"
+          ? i18n.t("Committing…")
+          : i18n.t(
+              "Commit (button)",
+              {},
+              {
+                message: "Commit",
+                comment:
+                  "Disambiguating id; only Commit is shown. Button: commits the edits.",
+              },
+            );
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.submit();
@@ -225,12 +258,12 @@ export class CommitDialog {
     const box = document.createElement("div");
     box.className = "commit-refusal";
     box.setAttribute("role", "alert");
-    const signIn = `Sign in to ${refusal.forge ?? "the forge"}`;
+    const signIn = refusal.forge
+      ? i18n.t("Sign in to {forge}", { forge: refusal.forge })
+      : i18n.t("Sign in to the forge");
     // A message that only says what its button says ("Sign in to GitHub
     // to commit.") is left to the button.
-    if (
-      !(refusal.remedy === "sign-in" && refusal.message.startsWith(signIn))
-    ) {
+    if (!(refusal.remedy === "sign-in" && refusal.onlyRemedy)) {
       const text = document.createElement("p");
       text.textContent = refusal.message;
       box.append(text);
@@ -241,7 +274,7 @@ export class CommitDialog {
       actions.append(button(signIn, () => this.host.signIn(), "primary"));
     } else if (refusal.remedy === "install") {
       const url = this.host.installUrl();
-      if (url) actions.append(link(url, "Give Vienna access"));
+      if (url) actions.append(link(url, i18n.t("Give Vienna access")));
     } else if (refusal.remedy === "credentials") {
       const form = this.host.credentialsForm(() => void this.check());
       box.append(form);
@@ -254,7 +287,7 @@ export class CommitDialog {
     if (refusal.remedy === "retry" || refusal.remedy === "install")
       actions.append(
         button(
-          "Try again",
+          i18n.t("Try again"),
           () => void this.check(),
           refusal.remedy === "retry" ? "primary" : "",
         ),
@@ -268,9 +301,17 @@ export class CommitDialog {
 function defaultMessage(files: readonly { path: string }[]): string {
   if (files.length === 1) {
     const path = files[0]?.path ?? "";
-    return `Edit ${path.split("/").pop()}`;
+    return i18n.t(
+      "Edit {file}",
+      { file: path.split("/").pop() },
+      { comment: "A commit's message, made for the person to change." },
+    );
   }
-  return `Edit ${files.length} files`;
+  return i18n.t(
+    "{count, plural, one {Edit # file} other {Edit # files}}",
+    { count: files.length },
+    { comment: "A commit's message, made for the person to change." },
+  );
 }
 
 function note(text: string): HTMLElement {

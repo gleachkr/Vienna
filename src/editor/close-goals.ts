@@ -13,6 +13,7 @@ import { LSPPlugin } from "@codemirror/lsp-client";
 import { ChangeSet, type EditorState, type Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type * as lsp from "vscode-languageserver-protocol";
+import { i18n } from "../i18n";
 import { offsetOf } from "../lsp/diagnostics";
 import type { ViennaWorkspace } from "../lsp/workspace";
 import { blockAt, UNKNOWN_IN_LINE } from "./unknowns";
@@ -64,15 +65,16 @@ export async function closeInReach(view: EditorView): Promise<string> {
   const plugin = LSPPlugin.get(view);
   const workspace = plugin?.client.workspace as ViennaWorkspace | undefined;
   const file = plugin && workspace?.getFile(plugin.uri);
-  if (!plugin || !workspace || !file?.opened) return "Not checked yet.";
-  if (workspace.isProbing) return "Already looking.";
+  if (!plugin || !workspace || !file?.opened)
+    return i18n.t("Not checked yet.");
+  if (workspace.isProbing) return i18n.t("Already looking.");
   workspace.client.sync();
   const before = view.state.doc;
   const open = openGoalsAt(view.state, view.state.selection.main.head);
-  if (!open.length) return "No open goals in this proof.";
+  if (!open.length) return i18n.t("No open goals in this proof.");
   const goals = open.filter((g) => g.look).map((g) => g.at);
   if (!goals.length)
-    return "No open goals to look for: each has a named unknown.";
+    return i18n.t("No open goals to look for: each has a named unknown.");
 
   // Each `?` read as `exact?`.
   const probe = ChangeSet.of(
@@ -128,7 +130,8 @@ export async function closeInReach(view: EditorView): Promise<string> {
     return edits;
   });
 
-  if (view.state.doc !== before) return "Edited while looking; try again.";
+  if (view.state.doc !== before)
+    return i18n.t("Edited while looking; try again.");
   // Goals in one application are searched together, so a later one can
   // repeat (or overlap) an earlier one's edit: keep the first.
   found.sort((a, b) => a.from - b.from);
@@ -145,8 +148,25 @@ export async function closeInReach(view: EditorView): Promise<string> {
     });
   const all = open.length;
   if (all === 1)
-    return closed ? "Closed the open goal." : "The open goal isn't in reach.";
-  if (!closed) return `None of the ${all} open goals is in reach.`;
-  if (closed === all) return `Closed all ${all} open goals.`;
-  return `Closed ${closed} of ${all} open goals.`;
+    return closed
+      ? i18n.t("Closed the open goal.")
+      : i18n.t("The open goal isn't in reach.");
+  // Two or more: the one-goal case is above.
+  if (!closed)
+    return i18n.t(
+      "{all, plural, other {None of the # open goals is in reach.}}",
+      { all },
+      { comment: "Always two or more goals." },
+    );
+  if (closed === all)
+    return i18n.t(
+      "{all, plural, other {Closed all # open goals.}}",
+      { all },
+      { comment: "Always two or more goals." },
+    );
+  return i18n.t(
+    "{all, plural, other {Closed {closed} of # open goals.}}",
+    { all, closed },
+    { comment: "Always two or more goals; {closed} is fewer than all." },
+  );
 }

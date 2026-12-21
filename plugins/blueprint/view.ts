@@ -6,10 +6,12 @@
 // its proof in the editor. Arrow keys follow the citations: left to what
 // it cites, right to what cites it. The bar switches between every theorem
 // and the files; a theorem's neighborhood can be drawn alone, so many
-// citations either way, or all the way.
+// citations either way, or all the way. Definitions and axioms are drawn
+// when the bar says so: an axiom's neighborhood is what rests on it.
 
 import type { FrameVienna } from "@aufbau/vienna-plugin";
 import type { BlueprintNode, Status } from "@aufbau/vienna-project/blueprint";
+import { i18n, speak } from "./i18n";
 import { type Laid, layOut } from "./layout";
 import {
   type BlueprintSettings,
@@ -30,50 +32,54 @@ import {
   type Scope,
   startScope,
   tally,
+  toDraw,
 } from "./scope";
 
 declare const vienna: FrameVienna<ToView, FromView>;
 
-/** Beside the editor: the editor follows what's chosen here, and back. */
-const beside = () => !!vienna.layout?.split;
+speak(vienna.locale);
+
+/**
+ * Beside the editor, or in a window of its own: the editor follows what's
+ * chosen here, and back.
+ */
+const beside = () => !!(vienna.layout?.split || vienna.layout?.detached);
 
 const SVG = "http://www.w3.org/2000/svg";
 
-/** How each status looks: fill, stroke, and how it's named. */
+/** How each status looks: fill and stroke. */
 const LOOKS: Record<
-  Status | "rests",
-  { fill: string; stroke: string; dash?: boolean; label: string }
+  Status | "rests" | "given",
+  { fill: string; stroke: string; dash?: boolean }
 > = {
   proved: {
     fill: "color-mix(in srgb, var(--ok) 24%, var(--paper))",
     stroke: "var(--ok)",
-    label: "proved",
   },
   rests: {
     fill: "var(--paper)",
     stroke: "var(--ok)",
-    label: "proved, resting on the unproved",
   },
   open: {
     fill: "color-mix(in srgb, var(--gold) 26%, var(--paper))",
     stroke: "var(--gold)",
-    label: "open",
   },
   failing: {
     fill: "color-mix(in srgb, var(--bad) 22%, var(--paper))",
     stroke: "var(--bad)",
-    label: "failing",
   },
   missing: {
     fill: "var(--paper)",
     stroke: "var(--structure)",
     dash: true,
-    label: "to prove",
   },
   unchecked: {
     fill: "var(--panel)",
     stroke: "var(--rule)",
-    label: "not checked yet",
+  },
+  given: {
+    fill: "color-mix(in srgb, var(--structure) 14%, var(--paper))",
+    stroke: "var(--structure)",
   },
 };
 
@@ -84,7 +90,7 @@ function statusStyles(): string {
         `.s-${status} rect.body { fill: ${look.fill}; stroke: ${look.stroke};${look.dash ? " stroke-dasharray: 3 2;" : ""} }
 .seg.s-${status} { fill: ${look.dash ? "var(--rule)" : look.stroke}; }
 .badge.s-${status} rect { fill: ${status === "proved" ? "var(--panel)" : look.fill}; stroke: ${status === "proved" ? "var(--rule)" : look.stroke}; }
-.far .node.s-${status} rect.body { fill: ${status === "proved" ? look.fill : look.dash ? "var(--paper)" : look.stroke}; }`,
+.far .node.s-${status} rect.body { fill: ${status === "proved" || status === "given" ? look.fill : look.dash ? "var(--paper)" : look.stroke}; }`,
     )
     .join("\n");
 }
@@ -134,11 +140,13 @@ svg.canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-acti
 svg.canvas.panning { cursor: grabbing; }
 svg.canvas:focus { outline: none; }
 .edge { fill: none; stroke: var(--structure); stroke-width: 1; opacity: 0.55; }
+.edge.axiom { opacity: 0.35; }
 .selecting .edge { opacity: 0.12; }
 .stub { fill: none; stroke: var(--structure); stroke-width: 1.2; stroke-dasharray: 3 3; pointer-events: stroke; }
 .selecting .stub { opacity: 0.3; }
 .lit { fill: none; stroke: var(--ink); stroke-width: 1.4; opacity: 0.8; }
 .edge.mention, .lit.mention { stroke-dasharray: 5 3; }
+.edge.axiom, .lit.axiom { stroke-dasharray: 1 3; }
 .node { cursor: pointer; }
 .node rect.body { stroke-width: 1.2; }
 .node text { font-family: var(--mono); font-size: 12px; fill: var(--ink); dominant-baseline: central; pointer-events: none; }
@@ -178,23 +186,43 @@ ${statusStyles()}
 `;
 document.head.append(style);
 
-const lookOf = (node: BlueprintNode): Status | "rests" =>
-  node.status === "proved" && !node.complete ? "rests" : node.status;
+const lookOf = (node: BlueprintNode): Status | "rests" | "given" =>
+  node.kind === "axiom" && node.status === "proved"
+    ? "given"
+    : node.status === "proved" && !node.complete
+      ? "rests"
+      : node.status;
 
 // ------------------------------------------------------------------ page
 
 const bar = el("div", "bar");
 const crumbs = el("nav", "crumbs");
-crumbs.setAttribute("aria-label", "Where");
+crumbs.setAttribute(
+  "aria-label",
+  i18n.t("Where", undefined, {
+    comment:
+      "The trail of what's drawn: every theorem or a file, then a theorem's neighborhood.",
+  }),
+);
 const switcher = el("div", "switch");
 switcher.setAttribute("role", "group");
-switcher.setAttribute("aria-label", "Draw");
+switcher.setAttribute(
+  "aria-label",
+  i18n.t("Draw", undefined, {
+    comment:
+      "Buttons choosing what the graph draws: every theorem, or the files.",
+  }),
+);
 const theoremsButton = el("button", "");
 theoremsButton.type = "button";
-theoremsButton.textContent = "Theorems";
+theoremsButton.textContent = i18n.t("Theorems", undefined, {
+  comment: "A button: draw every theorem.",
+});
 const filesButton = el("button", "");
 filesButton.type = "button";
-filesButton.textContent = "Files";
+filesButton.textContent = i18n.t("Files", undefined, {
+  comment: "A button: draw the project's files, each a box.",
+});
 switcher.append(theoremsButton, filesButton);
 theoremsButton.addEventListener("click", () => goTop("all"));
 filesButton.addEventListener("click", () => goTop("files"));
@@ -202,24 +230,48 @@ filesButton.addEventListener("click", () => goTop("files"));
 // bar), and off to start.
 const bundleButton = el("button", "toggle bundle");
 bundleButton.type = "button";
-bundleButton.textContent = "Bundle";
-bundleButton.title =
-  "Draw theorems all cited by the same theorems as one, joined by one edge";
+bundleButton.textContent = i18n.t("Bundle", undefined, {
+  comment: "A toggle (verb): draw like theorems as one, joined by one edge.",
+});
+bundleButton.title = i18n.t(
+  "Draw theorems all cited by the same theorems as one, joined by one edge",
+);
 bundleButton.setAttribute("aria-pressed", "false");
 bundleButton.addEventListener("click", () => {
   bundling = !bundling;
   bundleButton.setAttribute("aria-pressed", String(bundling));
+  fitOnChange = true;
   render();
 });
 const definitionsButton = el("button", "toggle definitions");
 definitionsButton.type = "button";
-definitionsButton.textContent = "Definitions";
-definitionsButton.title =
-  "Draw the definitions too, each joined to what mentions it, dashed";
+definitionsButton.textContent = i18n.t("Definitions", undefined, {
+  comment: "A toggle: draw the definitions too.",
+});
+definitionsButton.title = i18n.t(
+  "Draw the definitions too, each joined to what mentions it, dashed",
+);
 definitionsButton.setAttribute("aria-pressed", "false");
 definitionsButton.addEventListener("click", () => {
   definitions = !definitions;
   definitionsButton.setAttribute("aria-pressed", String(definitions));
+  fitOnChange = true;
+  takeNodes();
+  render();
+});
+const axiomsButton = el("button", "toggle axioms");
+axiomsButton.type = "button";
+axiomsButton.textContent = i18n.t("Axioms", undefined, {
+  comment: "A toggle: draw the axioms too.",
+});
+axiomsButton.title = i18n.t(
+  "Draw the axioms cited, each joined to the proofs that cite it, dotted",
+);
+axiomsButton.setAttribute("aria-pressed", "false");
+axiomsButton.addEventListener("click", () => {
+  axioms = !axioms;
+  axiomsButton.setAttribute("aria-pressed", String(axioms));
+  fitOnChange = true;
   takeNodes();
   render();
 });
@@ -228,6 +280,7 @@ bar.append(
   crumbs,
   el("span", "spacer"),
   definitionsButton,
+  axiomsButton,
   bundleButton,
 );
 
@@ -236,7 +289,7 @@ const svg = document.createElementNS(SVG, "svg");
 svg.classList.add("canvas");
 svg.setAttribute("tabindex", "0");
 svg.setAttribute("role", "img");
-svg.setAttribute("aria-label", "The theorems and what each cites");
+svg.setAttribute("aria-label", i18n.t("The theorems and what each cites"));
 const world = document.createElementNS(SVG, "g");
 const edgeLayer = document.createElementNS(SVG, "g");
 const linkLayer = document.createElementNS(SVG, "g");
@@ -277,6 +330,8 @@ let byId = new Map<string, BlueprintNode>();
 let mentionedIn = new Map<string, string[]>();
 /** Definitions drawn: for this sitting, from the bar, as bundling is. */
 let definitions = false;
+/** Axioms drawn, the same way. */
+let axioms = false;
 /** Who cites each theorem. */
 let users = new Map<string, string[]>();
 let scope: Scope | null = null;
@@ -299,6 +354,8 @@ let layoutKey = "";
 let laidScope = "";
 /** On drawing a new scope, center the selected theorem rather than fit. */
 let centerOnArrival = false;
+/** The bar's toggles: fit what they draw, unless a theorem is selected. */
+let fitOnChange = false;
 let generation = 0;
 const view = { x: 0, y: 0, k: 1 };
 /** Fit the drawing to the window once the window has a size. */
@@ -330,11 +387,9 @@ vienna.onMessage((message) => {
   }
 });
 
-/** What's drawn of what the worker sent: definitions only if asked for. */
+/** What's drawn of what the worker sent (scope.ts, `toDraw`). */
 function takeNodes(): void {
-  nodes = definitions
-    ? allNodes
-    : allNodes.filter((n) => n.kind !== "definition");
+  nodes = toDraw(allNodes, { definitions, axioms });
   byId = new Map(nodes.map((n) => [n.id, n]));
   users = new Map();
   mentionedIn = new Map();
@@ -360,6 +415,12 @@ function isMention(from: string, to: string): boolean {
   );
 }
 
+/** How an edge is drawn: a citation, a mention, or an axiom's citation. */
+function edgeClass(from: string, to: string): string {
+  if (isMention(from, to)) return " mention";
+  return byId.get(from)?.kind === "axiom" ? " axiom" : "";
+}
+
 function scopeStands(s: Scope): boolean {
   if (s.kind === "neighborhood") return byId.has(s.id);
   if (s.kind === "file")
@@ -372,17 +433,27 @@ function scopeStands(s: Scope): boolean {
 /** Draw the scope: laid out again only if what's drawn has changed. */
 function render(): void {
   if (!scope) return;
+  // A toggle's refit is for this drawing, whether or not it changes it.
+  const refit = fitOnChange;
+  fitOnChange = false;
   shown = { nodes: [], edges: [] };
   renderCrumbs();
   if (!nodes.length) {
-    say("No theorems here yet.");
+    say(i18n.t("No theorems here yet."));
     clear();
     return;
   }
   if (!fits(nodes, scope)) {
-    const where = scope.kind === "file" ? scope.group : "the project";
     say(
-      `${where} has too many theorems to draw at once. Find one to see its neighborhood.`,
+      scope.kind === "file"
+        ? i18n.t(
+            "{file} has too many theorems to draw at once. Find one to see its neighborhood.",
+            { file: scope.group },
+            { comment: "{file}: a file's path in the project." },
+          )
+        : i18n.t(
+            "The project has too many theorems to draw at once. Find one to see its neighborhood.",
+          ),
     );
     clear();
     return;
@@ -415,7 +486,12 @@ function render(): void {
   layoutKey = key;
   const mine = ++generation;
   if (next.nodes.length > 150)
-    say(`Laying out ${next.nodes.length} theorems…`);
+    say(
+      i18n.t(
+        "{count, plural, one {Laying out # theorem…} other {Laying out # theorems…}}",
+        { count: next.nodes.length },
+      ),
+    );
   const sameScope = laidScope === JSON.stringify(scope);
   laidScope = JSON.stringify(scope);
   const arrival = centerOnArrival;
@@ -429,20 +505,25 @@ function render(): void {
       laid = result;
       draw();
       const after = selected ? laid.boxes.get(selected) : null;
-      if (sameScope) {
+      if (sameScope && before && after) {
         // The same drawing, changed: keep the selected theorem where it
-        // was on screen, or else the view as it was.
-        if (before && after) {
-          view.x += (before.x - after.x) * view.k;
-          view.y += (before.y - after.y) * view.k;
-          transform();
-        }
+        // was on screen, or else the view as it was (but for the bar's
+        // toggles: they change what's drawn, so it's fit again).
+        view.x += (before.x - after.x) * view.k;
+        view.y += (before.y - after.y) * view.k;
+        transform();
+      } else if (sameScope && !refit) {
+        // The view as it was.
       } else if (arrival && selected && after) center(selected);
       else fit();
     },
     (error: unknown) => {
       if (mine !== generation) return;
-      say(`Couldn't lay the blueprint out: ${String(error)}`);
+      say(
+        i18n.t("Couldn't lay the blueprint out: {reason}", {
+          reason: String(error),
+        }),
+      );
     },
   );
 }
@@ -516,7 +597,16 @@ function draw(): void {
       class: "close",
     });
     close.dataset.fold = root;
-    close.textContent = `Fold into ${byId.get(root)?.name ?? ""}`;
+    close.textContent = i18n.t(
+      "Fold into {name}",
+      {
+        name: byId.get(root)?.name ?? "",
+      },
+      {
+        comment:
+          "A caption on an opened fold; a click closes it, its theorems drawn inside {name}, a theorem's name, again.",
+      },
+    );
     region.append(close);
     edgeLayer.append(region);
   }
@@ -525,16 +615,21 @@ function draw(): void {
       d: edge.d,
       class: edge.bundle
         ? "edge bundle"
-        : isMention(edge.from, edge.to)
-          ? "edge mention"
-          : "edge",
+        : `edge${edgeClass(edge.from, edge.to)}`,
     });
     if (edge.bundle) {
       const title = svgEl("title", {});
       const [from, to] = [edge.from, edge.to].map(
         (id) => shown.stacks?.find((s) => s.id === id)?.members.length ?? 0,
       );
-      title.textContent = `${(from ?? 0) * (to ?? 0)} citations: each of ${from} cited by each of ${to}`;
+      title.textContent = i18n.t(
+        "{count, plural, one {# citation: each of {from} cited by each of {to}} other {# citations: each of {from} cited by each of {to}}}",
+        { count: (from ?? 0) * (to ?? 0), from, to },
+        {
+          comment:
+            "An edge standing for many: {from} theorems, each cited by each of {to} theorems.",
+        },
+      );
       path.append(title);
     }
     edgeLayer.append(path);
@@ -553,8 +648,22 @@ function draw(): void {
     const title = svgEl("title", {});
     title.textContent =
       side === "uses"
-        ? `cites ${count} more, not drawn`
-        : `cited by ${count} more, not drawn`;
+        ? i18n.t(
+            "cites {count} more, not drawn",
+            { count },
+            {
+              comment:
+                "Where a theorem's neighborhood stops: theorems it cites.",
+            },
+          )
+        : i18n.t(
+            "cited by {count} more, not drawn",
+            { count },
+            {
+              comment:
+                "Where a theorem's neighborhood stops: theorems citing it.",
+            },
+          );
     stub.append(title);
     edgeLayer.append(stub);
   }
@@ -624,9 +733,18 @@ function draw(): void {
         text.textContent = `+${node.folded?.length ?? 0}`;
         fold.append(text);
         const title = svgEl("title", {});
-        title.textContent = `Folded in: ${(node.folded ?? [])
-          .map((id) => byId.get(id)?.name ?? id)
-          .join(", ")}`;
+        title.textContent = i18n.t(
+          "Folded in: {names}",
+          {
+            names: (node.folded ?? [])
+              .map((id) => byId.get(id)?.name ?? id)
+              .join(", "),
+          },
+          {
+            comment:
+              "The theorems drawn inside this one, shown on a click; {names}, their names.",
+          },
+        );
         fold.append(title);
         g.append(fold);
       }
@@ -684,7 +802,14 @@ function paint(): void {
       // Where it stands, and the one thing a click doesn't do.
       const title = g.querySelector("title");
       if (title)
-        title.textContent = `${theorem.name}\n${statusText(theorem)}\nDouble-click: its neighborhood.`;
+        title.textContent = `${theorem.name}\n${statusText(theorem)}\n${i18n.t(
+          "Double-click: its neighborhood.",
+          undefined,
+          {
+            comment:
+              "A theorem's tooltip: a double click draws its neighborhood alone.",
+          },
+        )}`;
     }
   }
   paintSelection();
@@ -693,12 +818,24 @@ function paint(): void {
 /** A file: how many of its theorems are proved, and a bar of how each stands. */
 function paintFile(g: SVGGElement, group: string): void {
   const inFile = nodes.filter(
-    (n) => groupOf(n.path) === group && n.kind !== "definition",
+    (n) =>
+      groupOf(n.path) === group &&
+      n.kind !== "definition" &&
+      n.kind !== "axiom",
   );
   const counts = tally(inFile);
   const count = g.querySelector("text.count");
   if (count)
-    count.textContent = `${counts.proved} of ${inFile.length} proved`;
+    count.textContent = i18n.t(
+      "{proved} of {count} proved",
+      {
+        proved: counts.proved,
+        count: inFile.length,
+      },
+      {
+        comment: "Under a file's name: how many of its theorems are proved.",
+      },
+    );
   const title = g.querySelector("title");
   if (title) title.textContent = `${group}: ${summary(counts)}`;
   const bars = g.querySelector("g.bars");
@@ -748,14 +885,34 @@ function worstOf(ids: readonly string[]): Status | "rests" {
 function summary(counts: Record<Status, number>): string {
   return (Object.keys(counts) as Status[])
     .filter((s) => counts[s] > 0)
-    .map((s) => `${counts[s]} ${LOOKS[s].label}`)
+    .map((s) => counted(s, counts[s]))
     .join(", ");
+}
+
+/** So many theorems standing so: "3 proved". */
+function counted(status: Status, count: number): string {
+  const comment =
+    "In a file's tooltip, a list of these: how its theorems stand.";
+  switch (status) {
+    case "proved":
+      return i18n.t("{count} proved", { count }, { comment });
+    case "open":
+      return i18n.t("{count} open", { count }, { comment });
+    case "failing":
+      return i18n.t("{count} failing", { count }, { comment });
+    case "missing":
+      return i18n.t("{count} to prove", { count }, { comment });
+    case "unchecked":
+      return i18n.t("{count} not checked yet", { count }, { comment });
+  }
 }
 
 function renderCrumbs(): void {
   const fitsAll = allFit(nodes);
   theoremsButton.disabled = !fitsAll;
-  theoremsButton.title = fitsAll ? "" : "Too many theorems to draw at once";
+  theoremsButton.title = fitsAll
+    ? ""
+    : i18n.t("Too many theorems to draw at once");
   theoremsButton.setAttribute("aria-pressed", String(top === "all"));
   filesButton.setAttribute("aria-pressed", String(top === "files"));
   const parts: HTMLElement[] = [];
@@ -782,28 +939,57 @@ function renderCrumbs(): void {
       const file: Scope = { kind: "file", group: groupOf(node.path) };
       crumb(file.group, fits(nodes, file) ? file : null);
     }
-    crumb(`${node?.name ?? ""}'s neighborhood`, null);
+    crumb(
+      i18n.t(
+        "{name}'s neighborhood",
+        { name: node?.name ?? "" },
+        {
+          comment:
+            "{name}, a theorem's: what it cites and what cites it, so many steps either way.",
+        },
+      ),
+      null,
+    );
     parts.push(depthPicker(scope));
     const within = shown.within;
     if (within !== undefined) {
       const cut = el("span", "cut");
-      cut.textContent = `too many: cut to ${steps(within)}`;
+      cut.textContent = i18n.t(
+        "{count, plural, one {too many: cut to # step} other {too many: cut to # steps}}",
+        { count: within },
+        {
+          comment:
+            "A neighborhood too big to draw, drawn only so many citations away.",
+        },
+      );
       parts.push(cut);
     }
   }
   crumbs.replaceChildren(...parts);
 }
 
-const steps = (n: number) => `${n} step${n === 1 ? "" : "s"}`;
-
 /** How far a neighborhood reaches: so many citations, or all the way. */
 function depthPicker(at: Scope & { kind: "neighborhood" }): HTMLElement {
   const select = el("select", "depth");
-  select.setAttribute("aria-label", "How many citations away");
+  select.setAttribute("aria-label", i18n.t("How many citations away"));
   for (const value of [1, 2, 3, 4, 5, null]) {
     const option = document.createElement("option");
     option.value = String(value);
-    option.textContent = value === null ? "all the way" : steps(value);
+    option.textContent =
+      value === null
+        ? i18n.t("all the way", undefined, {
+            comment: "How far a neighborhood reaches: every citation away.",
+          })
+        : i18n.t(
+            "{count, plural, one {# step} other {# steps}}",
+            {
+              count: value,
+            },
+            {
+              comment:
+                "How far a neighborhood reaches: so many citations away.",
+            },
+          );
     option.selected = value === at.depth;
     select.append(option);
   }
@@ -925,40 +1111,69 @@ function paintSelection(): void {
           d: edge.d,
           class: edge.bundle
             ? "lit bundle"
-            : isMention(edge.from, edge.to)
-              ? "lit mention"
-              : "lit",
+            : `lit${edgeClass(edge.from, edge.to)}`,
         }),
       );
 }
 
 function statusText(node: BlueprintNode): string {
+  if (node.kind === "axiom")
+    return node.status === "failing"
+      ? failing(node)
+      : i18n.t("An axiom: given, not proved.");
   if (node.kind === "definition")
     switch (node.status) {
       case "missing":
-        return "Not defined yet: its .mm0 leaves out its body, and no proof file fills it in.";
+        return i18n.t(
+          "Not defined yet: its .mm0 leaves out its body, and no proof file fills it in.",
+        );
       case "failing":
-        return `Failing: ${node.message ?? "Aufbau finds fault with it."}`;
+        return failing(node);
       default:
-        return "Defined.";
+        return i18n.t("Defined.");
     }
   switch (node.status) {
     case "proved": {
-      if (node.complete) return "Proved.";
+      if (node.complete) return i18n.t("Proved.");
       const pending = node.uses
         .filter((u) => !byId.get(u)?.complete)
         .map((u) => byId.get(u)?.name ?? u);
-      return `Proved, but it cites ${pending.join(", ")}, not proved all the way down yet.`;
+      return i18n.t(
+        "Proved, but it cites {names}, not proved all the way down yet.",
+        { names: pending.join(", ") },
+        { comment: "{names}: theorems' names." },
+      );
     }
     case "open":
-      return `Open: ${node.message ?? "it has goals left."}`;
+      return node.message !== null
+        ? i18n.t(
+            "Open: {message}",
+            { message: node.message },
+            {
+              comment:
+                "{message}: Aufbau's word on the proof (its goals left).",
+            },
+          )
+        : i18n.t("Open: it has goals left.");
     case "failing":
-      return `Failing: ${node.message ?? "Aufbau finds fault with it."}`;
+      return failing(node);
     case "missing":
-      return "Not proved yet: there's no proof under its name.";
+      return i18n.t("Not proved yet: there's no proof under its name.");
     case "unchecked":
-      return "Not checked yet.";
+      return i18n.t("Not checked yet.");
   }
+}
+
+function failing(node: BlueprintNode): string {
+  return node.message !== null
+    ? i18n.t(
+        "Failing: {message}",
+        { message: node.message },
+        {
+          comment: "{message}: Aufbau's error message.",
+        },
+      )
+    : i18n.t("Failing: Aufbau finds fault with it.");
 }
 
 // ------------------------------------------------------------ the camera

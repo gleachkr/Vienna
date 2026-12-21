@@ -52,6 +52,8 @@ export interface FitchText {
   problems: FitchTextProblem[];
 }
 
+import { i18n } from "./i18n";
+
 const REFERENCE = /^(\d+)(?:-(\d+))?$/;
 
 const leading = (text: string) => text.length - text.trimStart().length;
@@ -97,8 +99,9 @@ export function readFitchText(
       if ((indents[indents.length - 1] ?? 0) !== width) {
         problems.push({
           line,
-          message:
+          message: i18n.t(
             "This line's indentation matches no subproof it could close back to.",
+          ),
         });
         // Read it as the subproof it closed back to; the main proof's
         // level stays, so the lines after aren't all out of line too.
@@ -114,10 +117,26 @@ export function readFitchText(
     if (colon < 0)
       problems.push({
         line,
-        message: "No justification: write `:rule` after the formula.",
+        message: i18n.t(
+          "No justification: write `:rule` after the formula.",
+          {},
+          {
+            comment:
+              "“:rule” is Fitch proof syntax: a colon, then the rule's name (keep it as is).",
+          },
+        ),
       });
     else if (!tokens.length)
-      problems.push({ line, message: "No rule after the colon." });
+      problems.push({
+        line,
+        message: i18n.t(
+          "No rule after the colon.",
+          {},
+          {
+            comment: "A Fitch proof line: formula :rule lines.",
+          },
+        ),
+      });
     const rule = tokens[0] ?? "";
     const refs: FitchRef[] = [];
     for (const token of tokens.slice(1)) {
@@ -125,14 +144,31 @@ export function readFitchText(
       if (!match) {
         problems.push({
           line,
-          message: `"${token}" isn't a line or a range of lines.`,
+          message: i18n.t(
+            '"{token}" isn\'t a line or a range of lines.',
+            { token },
+            {
+              comment:
+                "token: what a Fitch proof line cites, as written; lines are numbers (3), ranges two (2-5).",
+            },
+          ),
         });
         continue;
       }
       const from = Number(match[1]);
       const to = match[2] === undefined ? from : Number(match[2]);
       if (from < 1 || from > to || to >= step) {
-        problems.push({ line, message: `${token} isn't an earlier line.` });
+        problems.push({
+          line,
+          message: i18n.t(
+            "{token} isn't an earlier line.",
+            { token },
+            {
+              comment:
+                "token: a line number, or a range (2-5), a Fitch proof line cites.",
+            },
+          ),
+        });
         continue;
       }
       refs.push({ step: to, from: match[2] === undefined ? null : from });
@@ -227,15 +263,32 @@ export function citationProblems(
       if (ref.from === null) {
         if (kinds?.[i] === "range")
           say(
-            `${line.rule} wants a subproof here: cite it as a range, from its assumption to its last line (${ref.step} alone is one line).`,
+            i18n.t(
+              "{rule} wants a subproof here: cite it as a range, from its assumption to its last line ({step} alone is one line).",
+              { rule: line.rule, step: ref.step },
+              {
+                comment:
+                  "rule: a rule's name (∨E); step: the line number cited.",
+              },
+            ),
           );
         else if (!isOpen(pathOf(ref.step)))
-          say(`Line ${ref.step} is inside a subproof that has closed.`);
+          say(
+            i18n.t("Line {step} is inside a subproof that has closed.", {
+              step: ref.step,
+            }),
+          );
         return;
       }
       const path = pathOf(ref.from);
       if (!isOpen(path.slice(0, -1))) {
-        say(`${token(ref)} is inside a subproof that has closed.`);
+        say(
+          i18n.t(
+            "{range} is inside a subproof that has closed.",
+            { range: token(ref) },
+            { comment: "range: lines of a Fitch proof cited, as 2-5." },
+          ),
+        );
         return;
       }
       const scope = path[path.length - 1] ?? 0;
@@ -246,7 +299,11 @@ export function citationProblems(
         !isOpen(path);
       if (!subproof)
         say(
-          `${token(ref)} isn't a subproof: a range runs from a subproof's first line to its last, once it has closed.`,
+          i18n.t(
+            "{range} isn't a subproof: a range runs from a subproof's first line to its last, once it has closed.",
+            { range: token(ref) },
+            { comment: "range: lines of a Fitch proof cited, as 2-5." },
+          ),
         );
     });
   }

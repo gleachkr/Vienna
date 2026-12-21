@@ -76,6 +76,8 @@ const errorOf = (error) =>
   error instanceof Error ? error.message : String(error);
 
 let root = "";
+/** The person's language, as Vienna said in `initialize`. */
+let locale = "";
 let viewOpen = false;
 const toView = (message) =>
   viewOpen && notify("vienna/view/message", { view: "kit", message });
@@ -114,6 +116,9 @@ const PROBES = {
       ? "cache: 3000 bytes kept and given back"
       : "cache: not given back";
   },
+  locale() {
+    return `locale: ${locale}`;
+  },
   async setting() {
     const [settings] = await request("workspace/configuration", {
       items: [{}],
@@ -150,11 +155,15 @@ function probe() {
   }
 }
 
+/** Broken by "Break Kit": until it's run afresh. */
+let broken = false;
+
 function answer(method, params) {
   const uri = params?.textDocument?.uri;
   switch (method) {
     case "initialize":
       root = params.rootUri ?? "";
+      locale = params.locale ?? "";
       return {
         capabilities: {
           textDocumentSync: 1,
@@ -166,7 +175,9 @@ function answer(method, params) {
             legend: { tokenTypes: ["keyword"], tokenModifiers: [] },
             full: true,
           },
-          executeCommandProvider: { commands: ["Export Kit notes"] },
+          executeCommandProvider: {
+            commands: ["Export Kit notes", "Break Kit", "Crash Kit"],
+          },
         },
       };
     case "shutdown":
@@ -177,6 +188,7 @@ function answer(method, params) {
       return [...definitions().keys()].map((label) => ({ label, kind: 3 }));
     }
     case "textDocument/hover": {
+      if (broken) return { contents: "broken" };
       const at = nameAt(uri, params.position);
       const def = at && definitions().get(at.name);
       if (!def) return null;
@@ -229,6 +241,20 @@ function answer(method, params) {
       return { data };
     }
     case "workspace/executeCommand": {
+      // Broken, as a plugin whose WebAssembly crashed is: it says so, and
+      // Vienna offers to restart it.
+      if (params.command === "Break Kit") {
+        broken = true;
+        notify("vienna/failed", { message: "broken on purpose" });
+        return null;
+      }
+      // Stopped: an error nothing catches.
+      if (params.command === "Crash Kit") {
+        setTimeout(() => {
+          throw new Error("crashed on purpose");
+        });
+        return null;
+      }
       const text = [...texts.keys()]
         .sort()
         .map((u) => texts.get(u))

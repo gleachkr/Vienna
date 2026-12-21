@@ -14,6 +14,13 @@ export const REGISTERABLE: Record<string, keyof lsp.ServerCapabilities> = {
   "textDocument/references": "referencesProvider",
   "textDocument/rename": "renameProvider",
   "textDocument/formatting": "documentFormattingProvider",
+  "textDocument/rangeFormatting": "documentRangeFormattingProvider",
+  "textDocument/codeAction": "codeActionProvider",
+  "textDocument/documentHighlight": "documentHighlightProvider",
+  "textDocument/selectionRange": "selectionRangeProvider",
+  "textDocument/documentLink": "documentLinkProvider",
+  "textDocument/foldingRange": "foldingRangeProvider",
+  "workspace/symbol": "workspaceSymbolProvider",
   "textDocument/documentSymbol": "documentSymbolProvider",
   "textDocument/signatureHelp": "signatureHelpProvider",
 };

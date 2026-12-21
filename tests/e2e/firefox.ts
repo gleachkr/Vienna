@@ -165,6 +165,7 @@ const KEYS: Record<string, string> = {
   ArrowUp: "",
   ArrowLeft: "",
   End: "",
+  ArrowRight: "\uE014",
   Home: "\uE011",
   Backspace: "",
   PageDown: "",
@@ -235,11 +236,19 @@ class FirefoxPage extends Page {
   }
 
   protected async evaluateInFrames<T>(expression: string): Promise<T[]> {
+    // The page's frames, and those of windows it opened.
     const { contexts } = await this.connection.send<{
-      contexts: Array<{ children?: Array<{ context: string }> }>;
-    }>("browsingContext.getTree", { root: this.context, maxDepth: 1 });
+      contexts: Array<{
+        context: string;
+        originalOpener?: string | null;
+        children?: Array<{ context: string }>;
+      }>;
+    }>("browsingContext.getTree", { maxDepth: 1 });
     const out: T[] = [];
-    for (const child of contexts[0]?.children ?? []) {
+    const windows = contexts.filter(
+      (c) => c.context === this.context || c.originalOpener === this.context,
+    );
+    for (const child of windows.flatMap((c) => c.children ?? [])) {
       const result = await this.connection.send<{
         type: string;
         result?: RemoteValue;
@@ -285,7 +294,7 @@ class FirefoxPage extends Page {
   }
 
   protected async mouse(
-    action: "move" | "click",
+    action: "move" | "click" | "down" | "up",
     x: number,
     y: number,
   ): Promise<void> {
@@ -295,14 +304,16 @@ class FirefoxPage extends Page {
       y: Math.round(y),
       origin: "viewport",
     };
-    const actions =
-      action === "move"
-        ? [move]
-        : [
-            move,
-            { type: "pointerDown", button: 0 },
-            { type: "pointerUp", button: 0 },
-          ];
+    const actions = {
+      move: [move],
+      down: [move, { type: "pointerDown", button: 0 }],
+      up: [move, { type: "pointerUp", button: 0 }],
+      click: [
+        move,
+        { type: "pointerDown", button: 0 },
+        { type: "pointerUp", button: 0 },
+      ],
+    }[action];
     await this.connection.send("input.performActions", {
       context: this.context,
       actions: [
@@ -313,6 +324,12 @@ class FirefoxPage extends Page {
           actions,
         },
       ],
+    });
+  }
+
+  async activate(): Promise<void> {
+    await this.connection.send("browsingContext.activate", {
+      context: this.context,
     });
   }
 

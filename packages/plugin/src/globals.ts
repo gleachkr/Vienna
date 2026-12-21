@@ -24,6 +24,11 @@ export interface WorkerVienna {
 export interface Layout {
   /** Beside the editor, rather than in its place. */
   split: boolean;
+  /**
+   * In a window of its own, detached from Vienna's: the editor is in the
+   * other, on screen too, as when `split`.
+   */
+  detached?: boolean;
 }
 
 /**
@@ -37,4 +42,10 @@ export interface FrameVienna<ToFrame = unknown, FromFrame = unknown> {
   onMessage(listener: (message: ToFrame) => void): () => void;
   readonly layout: Layout;
   onLayout(listener: (layout: Layout) => void): () => void;
+  /**
+   * The person's language, as Vienna's (`en`, `de`; `en-XA`, its
+   * pseudolocale): the frame's `<html lang>` too. The worker has it as
+   * `initialize`'s `locale`.
+   */
+  readonly locale: string;
 }

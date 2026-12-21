@@ -5,9 +5,12 @@
 
 import type { FrameVienna } from "@aufbau/vienna-plugin";
 import type * as lsp from "vscode-languageserver-protocol";
+import { i18n, speak } from "./i18n";
 import type { PanelLine, PanelState } from "./panel-state";
 
 declare const vienna: FrameVienna<unknown, unknown>;
+
+speak(vienna.locale);
 
 const style = document.createElement("style");
 style.textContent = `
@@ -62,7 +65,7 @@ function render(state: PanelState): void {
   if (state.kind === "none") {
     const p = document.createElement("p");
     p.className = "none";
-    p.textContent = "Put the caret on a proof line.";
+    p.textContent = i18n.t("Put the caret on a proof line.");
     main.replaceChildren(p);
     return;
   }
@@ -70,12 +73,55 @@ function render(state: PanelState): void {
   title.textContent = state.line.label;
   const list = document.createElement("dl");
   list.append(
-    term("Cites"),
-    lines(state.cites, "no earlier line"),
-    term("Cited by"),
+    term(
+      i18n.t(
+        "Cites",
+        {},
+        {
+          comment: "A heading: the proof lines the line at the caret cites.",
+        },
+      ),
+    ),
+    lines(
+      state.cites,
+      i18n.t(
+        "no earlier line",
+        {},
+        {
+          comment:
+            "Under “Cites”: the line at the caret cites no other line.",
+        },
+      ),
+    ),
+    term(
+      i18n.t(
+        "Cited by",
+        {},
+        {
+          comment:
+            "A heading: the proof lines that cite the line at the caret.",
+        },
+      ),
+    ),
     lines(
       state.citedBy,
-      state.last ? "nothing: it proves the theorem" : "nothing",
+      state.last
+        ? i18n.t(
+            "nothing: it proves the theorem",
+            {},
+            {
+              comment:
+                "Under “Cited by”: no line cites it, as it's the proof's last line.",
+            },
+          )
+        : i18n.t(
+            "nothing",
+            {},
+            {
+              comment:
+                "Under “Cited by”: no line cites the line at the caret.",
+            },
+          ),
     ),
   );
   main.replaceChildren(title, list);

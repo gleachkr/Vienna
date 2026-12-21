@@ -4,10 +4,13 @@
 // A project's own notation comes first wherever symbols are offered; this
 // table covers everything else.
 
+import { i18n } from "./i18n";
+
 export interface UnicodeSymbol {
   symbol: string;
   /** The first name is the one shown; the rest also match. */
   names: string[];
+  /** Its group's name, translated (read when shown). */
   group: string;
 }
 
@@ -198,6 +201,83 @@ const table: Array<[string, string, string]> = [
   ),
 ];
 
+/** A group's name as shown: translated when read, after the catalog is in. */
+function groupName(group: string): string {
+  switch (group) {
+    case "Logic":
+      return i18n.t(
+        "Logic",
+        {},
+        { comment: "A group of mathematical symbols, in the symbol list." },
+      );
+    case "Relations":
+      return i18n.t(
+        "Relations",
+        {},
+        { comment: "A group of mathematical symbols, in the symbol list." },
+      );
+    case "Sets":
+      return i18n.t(
+        "Sets",
+        {},
+        { comment: "A group of mathematical symbols, in the symbol list." },
+      );
+    case "Arrows":
+      return i18n.t(
+        "Arrows",
+        {},
+        { comment: "A group of mathematical symbols, in the symbol list." },
+      );
+    case "Operators":
+      return i18n.t(
+        "Operators",
+        {},
+        { comment: "A group of mathematical symbols, in the symbol list." },
+      );
+    case "Brackets":
+      return i18n.t(
+        "Brackets",
+        {},
+        { comment: "A group of mathematical symbols, in the symbol list." },
+      );
+    case "Letters":
+      return i18n.t(
+        "Letters",
+        {},
+        {
+          comment:
+            "A group of mathematical symbols, in the symbol list. Letter-like symbols: ℕ, ℝ, ℓ, ℵ.",
+        },
+      );
+    case "Greek":
+      return i18n.t(
+        "Greek",
+        {},
+        {
+          comment:
+            "A group of mathematical symbols, in the symbol list. Greek letters.",
+        },
+      );
+    case "Scripts":
+      return i18n.t(
+        "Scripts",
+        {},
+        {
+          comment:
+            "A group of mathematical symbols, in the symbol list. Subscript and superscript digits: ₀, ¹.",
+        },
+      );
+    default:
+      return group;
+  }
+}
+
 export const UNICODE_SYMBOLS: readonly UnicodeSymbol[] = table.map(
-  ([group, symbol, names]) => ({ symbol, names: names.split(" "), group }),
+  ([group, symbol, names]) => ({
+    symbol,
+    names: names.split(" "),
+    get group() {
+      return groupName(group);
+    },
+  }),
 );

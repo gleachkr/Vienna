@@ -15,6 +15,7 @@
 
 import type * as lsp from "vscode-languageserver-protocol";
 import { citationsAt, type ProofLine, uncited } from "./citations";
+import { i18n, speak } from "./i18n";
 import type { PanelLine, PanelState } from "./panel-state";
 
 const port = self as unknown as {
@@ -41,7 +42,13 @@ function report(uri: string): void {
     },
     severity: 4,
     tags: [1],
-    message: `Nothing cites ${line.label}.`,
+    message: i18n.t(
+      "Nothing cites {label}.",
+      { label: line.label },
+      {
+        comment: "A proof line no other line cites; label: its label (l3).",
+      },
+    ),
   }));
   send({
     method: "textDocument/publishDiagnostics",
@@ -110,7 +117,8 @@ function updatePanels(): void {
 
 let nextId = 1;
 
-const REMOVE_UNCITED = "Remove uncited lines";
+/** The command, by its title: in the person's language once initialized. */
+let removeUncitedCommand = "Remove uncited lines";
 
 /** Remove every uncited line, in every file. */
 function removeUncited(): void {
@@ -123,7 +131,7 @@ function removeUncited(): void {
   send({
     id: `citations-${nextId++}`,
     method: "workspace/applyEdit",
-    params: { label: REMOVE_UNCITED, edit: { changes } },
+    params: { label: removeUncitedCommand, edit: { changes } },
   });
 }
 
@@ -150,7 +158,14 @@ function codeActions(params: lsp.CodeActionParams): lsp.CodeAction[] {
   return uncited(file.text)
     .filter((line) => line.first <= at && at <= line.last)
     .map((line) => ({
-      title: `Remove uncited line ${line.label}`,
+      title: i18n.t(
+        "Remove uncited line {label}",
+        { label: line.label },
+        {
+          comment:
+            "A quick fix: delete the proof line nothing cites; label: its label (l3).",
+        },
+      ),
       kind: "quickfix",
       edit: { changes: { [uri]: [removal(file.text, line)] } },
     }));
@@ -163,13 +178,22 @@ port.onmessage = (event) => {
   if (!method) return;
   switch (method) {
     case "initialize":
+      speak(params?.locale);
+      removeUncitedCommand = i18n.t(
+        "Remove uncited lines",
+        {},
+        {
+          comment:
+            "A command (in the palette): delete every proof line nothing cites, in every file.",
+        },
+      );
       send({
         id,
         result: {
           capabilities: {
             textDocumentSync: 1,
             codeActionProvider: true,
-            executeCommandProvider: { commands: [REMOVE_UNCITED] },
+            executeCommandProvider: { commands: [removeUncitedCommand] },
           },
           serverInfo: { name: "citations", version: "0.3.0" },
         },
@@ -210,7 +234,7 @@ port.onmessage = (event) => {
       texts.delete(params.textDocument.uri);
       return;
     case "workspace/executeCommand":
-      if (params?.command === REMOVE_UNCITED) removeUncited();
+      if (params?.command === removeUncitedCommand) removeUncited();
       send({ id, result: null });
       return;
     case "textDocument/codeAction":

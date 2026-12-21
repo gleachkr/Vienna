@@ -11,6 +11,7 @@
 // The forges commit through their APIs, one request for every file. Plain
 // git servers are pushed to with isomorphic-git (git.ts).
 
+import { i18n } from "../i18n";
 import { fileName, messageOf } from "../text";
 import type { RequestContext } from "./http";
 import { encodePath, ForgeError, forgeGet, forgeSend } from "./http";
@@ -47,6 +48,8 @@ export class CommitRefusal extends Error {
     readonly remedy?: Remedy,
     /** A page on the forge that helps (the repository, say). */
     readonly link?: { href: string; label: string },
+    /** The message says only what the remedy's button does. */
+    readonly onlyRemedy = false,
   ) {
     super(message);
   }
@@ -67,8 +70,9 @@ export interface Committer {
 // ----------------------------------------------------------------- shared
 
 function list(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(
+    names,
+  );
 }
 
 /**
@@ -87,21 +91,39 @@ export async function checkUpstream(
     (change.base === null ? made : changed).push(fileName(change.path));
   }
   if (!changed.length && !made.length) return;
-  const reasons = [];
-  if (changed.length) {
-    reasons.push(
-      `${list(changed)} ${changed.length === 1 ? "has" : "have"} changed since you opened ${changed.length === 1 ? "it" : "them"}`,
-    );
-  }
-  if (made.length) {
-    // File names keep their case; only "Someone" may open the sentence.
-    const who = changed.length ? "someone" : "Someone";
-    reasons.push(
-      `${who} else has made ${list(made)} since you started ${made.length === 1 ? "it" : "them"}`,
-    );
-  }
+  const values = {
+    changed: list(changed),
+    changedCount: changed.length,
+    made: list(made),
+    madeCount: made.length,
+  };
   throw new CommitRefusal(
-    `${reasons.join(", and ")}, so committing would overwrite someone else's work. Nothing was committed, and your edits are still here.`,
+    !made.length
+      ? i18n.t(
+          "{changedCount, plural, one {{changed} has changed since you opened it} other {{changed} have changed since you opened them}}, so committing would overwrite someone else's work. Nothing was committed, and your edits are still here.",
+          values,
+          {
+            comment:
+              "{changed} and {made} are lists of file names: files edited here, and files made here.",
+          },
+        )
+      : !changed.length
+        ? i18n.t(
+            "Someone else has made {made} since you started {madeCount, plural, one {it} other {them}}, so committing would overwrite someone else's work. Nothing was committed, and your edits are still here.",
+            values,
+            {
+              comment:
+                "{changed} and {made} are lists of file names: files edited here, and files made here.",
+            },
+          )
+        : i18n.t(
+            "{changedCount, plural, one {{changed} has changed since you opened it} other {{changed} have changed since you opened them}}, and someone else has made {made} since you started {madeCount, plural, one {it} other {them}}, so committing would overwrite someone else's work. Nothing was committed, and your edits are still here.",
+            values,
+            {
+              comment:
+                "{changed} and {made} are lists of file names: files edited here, and files made here.",
+            },
+          ),
   );
 }
 
@@ -118,8 +140,10 @@ export function base64(text: string): string {
 function needToken(context: RequestContext): void {
   if (!context.token) {
     throw new CommitRefusal(
-      `Sign in to ${context.name} to commit.`,
+      i18n.t("Sign in to {name} to commit.", { name: context.name }),
       "sign-in",
+      undefined,
+      true,
     );
   }
 }
@@ -137,7 +161,10 @@ async function branchHead(
   } catch (error) {
     if (error instanceof ForgeError && error.kind === "not-found") {
       throw new CommitRefusal(
-        `${ref} isn't a branch (it's a tag or a commit), and only a branch can take a commit.`,
+        i18n.t(
+          "{ref} isn't a branch (it's a tag or a commit), and only a branch can take a commit.",
+          { ref },
+        ),
       );
     }
     throw error;
@@ -175,18 +202,32 @@ async function blobFrom(
 /** The branch moved (or a file changed) between the check and the commit. */
 export const moved = (ref: string) =>
   new CommitRefusal(
-    `${ref} moved while committing. Nothing was committed; try again.`,
+    i18n.t(
+      "{ref} moved while committing. Nothing was committed; try again.",
+      {
+        ref,
+      },
+    ),
     "retry",
   );
 
 const repoPage = (spec: RepoSpec, name: string) => ({
   href: `${originOf(spec.host)}/${spec.owner}/${spec.repo}`,
-  label: `Open it on ${name}`,
+  label: i18n.t(
+    "Open it on {name}",
+    { name },
+    {
+      comment: "A link to the repository on its forge (GitHub, say).",
+    },
+  ),
 });
 
 function noPush(spec: RepoSpec, context: RequestContext): CommitRefusal {
   return new CommitRefusal(
-    `Your ${context.name} account can't push to ${spec.owner}/${spec.repo}.`,
+    i18n.t("Your {name} account can't push to {repo}.", {
+      name: context.name,
+      repo: `${spec.owner}/${spec.repo}`,
+    }),
     undefined,
     repoPage(spec, context.name),
   );
@@ -260,16 +301,30 @@ export const githubCommitter: Committer = {
     const oid = result?.data?.createCommitOnBranch?.commit?.oid;
     if (typeof oid === "string") return oid;
     const error = result?.errors?.[0] ?? {};
-    const text = String(error.message ?? "no commit came back");
+    const text = String(
+      error.message ??
+        i18n.t(
+          "no commit came back",
+          {},
+          {
+            comment: "Ends “GitHub didn't commit: ”.",
+          },
+        ),
+    );
     if (/expected|head/i.test(text) && /oid|branch/i.test(text))
       throw moved(ref);
     if (error.type === "FORBIDDEN" || /not accessible/i.test(text)) {
       throw new CommitRefusal(
-        `Vienna isn't allowed to write to ${spec.owner}/${spec.repo}: give its GitHub App access to the repository.`,
+        i18n.t(
+          "Vienna isn't allowed to write to {repo}: give its GitHub App access to the repository.",
+          { repo: `${spec.owner}/${spec.repo}` },
+        ),
         "install",
       );
     }
-    throw new ForgeError(`GitHub didn't commit: ${text}`);
+    throw new ForgeError(
+      i18n.t("GitHub didn't commit: {reason}", { reason: text }),
+    );
   },
 };
 
@@ -332,7 +387,9 @@ export const gitlabCommitter: Committer = {
     }
     const commit = await response.json();
     if (typeof commit?.id !== "string")
-      throw new ForgeError("GitLab didn't say what it committed.");
+      throw new ForgeError(
+        i18n.t("{name} didn't say what it committed.", { name: "GitLab" }),
+      );
     return commit.id;
   },
 };
@@ -399,7 +456,11 @@ export const forgejoCommitter: Committer = {
     const result = await response.json();
     const sha = result?.commit?.sha;
     if (typeof sha !== "string")
-      throw new ForgeError(`${context.name} didn't say what it committed.`);
+      throw new ForgeError(
+        i18n.t("{name} didn't say what it committed.", {
+          name: context.name,
+        }),
+      );
     return sha;
   },
 };
@@ -422,6 +483,8 @@ export interface Refusal {
   link?: { href: string; label: string };
   /** For the "sign-in" remedy: the forge's name. */
   forge?: string;
+  /** The message says only what the remedy's button does. */
+  onlyRemedy?: boolean;
 }
 
 /** Turn whatever committing threw into a refusal to show. */
@@ -432,6 +495,7 @@ export function refusalOf(error: unknown, forge: string): Refusal {
       remedy: error.remedy,
       link: error.link,
       forge,
+      onlyRemedy: error.onlyRemedy,
     };
   }
   if (error instanceof ForgeError) {
@@ -441,12 +505,20 @@ export function refusalOf(error: unknown, forge: string): Refusal {
       return { message: error.message, remedy: "sign-in", forge };
     if (error.status === 403) {
       return {
-        message: `${forge} didn't allow the commit. If you signed in before Vienna could commit, sign in again to grant it; otherwise the branch may be protected.`,
+        message: i18n.t(
+          "{forge} didn't allow the commit. If you signed in before Vienna could commit, sign in again to grant it; otherwise the branch may be protected.",
+          { forge },
+        ),
         remedy: "sign-in",
         forge,
       };
     }
     return { message: error.message, remedy: "retry" };
   }
-  return { message: `Couldn't commit: ${messageOf(error)}`, remedy: "retry" };
+  return {
+    message: i18n.t("Couldn't commit: {reason}", {
+      reason: messageOf(error),
+    }),
+    remedy: "retry",
+  };
 }

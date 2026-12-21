@@ -20,6 +20,7 @@
 // more than the script that loads it, and a compiler may well be one.
 
 import type { Transport } from "@codemirror/lsp-client";
+import { i18n } from "../i18n";
 
 /** The `connect-src` sources for a plugin's declared hosts. */
 export function connectSources(network: readonly string[]): string {
@@ -100,7 +101,13 @@ export async function startSandboxed(
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.className = "plugin-frame";
-  frame.title = `${title} (plugin)`;
+  frame.title = i18n.t(
+    "{title} (plugin)",
+    { title },
+    {
+      comment: "A plugin's name: the title of the hidden frame it runs in.",
+    },
+  );
   frame.hidden = true;
   frame.srcdoc = frameDocument(network);
   const loaded = new Promise<void>((resolve) =>

@@ -27,6 +27,7 @@ import {
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { isProofFile } from "../forge/spec";
+import { i18n } from "../i18n";
 import type { ServerFile } from "./transport";
 
 export function languageIdFor(path: string): string {
@@ -149,12 +150,13 @@ export class ViennaWorkspace extends Workspace {
     changes: ChangeSet,
     ask: (doc: Text) => Promise<T>,
   ): Promise<T> {
-    if (this.probing) throw new Error("A probe is already under way.");
+    if (this.probing)
+      throw new Error(i18n.t("A probe is already under way."));
     // Bring the server up to date, so `changes` apply to what it has.
     this.client.sync();
     const real = file.currentDoc();
     if (file.doc !== real || changes.length !== real.length)
-      throw new Error("The file changed before the probe.");
+      throw new Error(i18n.t("The file changed before the probe."));
     this.probing = { file, real, changes, phase: "send" };
     try {
       this.client.sync();

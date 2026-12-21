@@ -19,6 +19,7 @@
 import type { Text } from "@codemirror/state";
 import type { RepoSnapshot, TreeFile } from "./forge/readers";
 import type { Source } from "./forge/source";
+import { i18n } from "./i18n";
 import { deleteEdit, type Edit, listEdits, putEdit } from "./store";
 import { messageOf } from "./text";
 
@@ -338,7 +339,12 @@ export class Edits {
         this.recovered(path);
       } catch (error) {
         this.failing.add(path);
-        this.onError(`Couldn't save ${path}: ${messageOf(error)}`);
+        this.onError(
+          i18n.t("Couldn't save {path}: {reason}", {
+            path,
+            reason: messageOf(error),
+          }),
+        );
       }
       return;
     }
@@ -363,7 +369,13 @@ export class Edits {
     } catch (error) {
       this.failing.add(path);
       this.onError(
-        `Couldn't keep your edits to ${path} in this browser: ${messageOf(error)}`,
+        i18n.t(
+          "Couldn't keep your edits to {path} in this browser: {reason}",
+          {
+            path,
+            reason: messageOf(error),
+          },
+        ),
       );
     }
   }

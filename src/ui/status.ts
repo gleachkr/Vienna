@@ -2,8 +2,8 @@
 // edits, and a note on the last thing done. Redrawn often, as the checker
 // runs; its buttons stay put between redraws (see reconcile).
 
+import { i18n } from "../i18n";
 import type { Counts } from "../lsp/diagnostics";
-import { plural } from "../text";
 
 /** Work under way: a fraction of a known total, or an unknown amount. */
 export interface Progress {
@@ -38,6 +38,11 @@ export interface StatusState {
    * reload, and one to overwrite them where edits weren't saved for it.
    */
   outside: { text: string; overwrite: boolean } | null;
+  /**
+   * A plugin that stopped, or said it's broken: said, with a button to
+   * restart it and one to set the news aside.
+   */
+  failure: string | null;
   /** The last thing done. */
   notice: string | null;
   commit: string | null;
@@ -67,43 +72,83 @@ export function renderStatus(status: HTMLElement, state: StatusState): void {
       total === undefined
         ? label
         : work.percent
-          ? `${label} ${done}%`
-          : `${label} ${done} of ${total}`,
+          ? i18n.t("{label} {done}%", { label, done })
+          : i18n.t("{label} {done} of {total}", { label, done, total }),
     );
   };
   const { totals, files, open } = state;
+  // Settled: every file shown checked, nothing under way. For tests, which
+  // can't go by its words: they're the person's language.
+  status.dataset.settled = String(
+    !state.loading &&
+      state.server !== "starting" &&
+      state.server !== "failed" &&
+      state.server !== "stopped" &&
+      !state.work &&
+      !!files &&
+      !state.checking,
+  );
   if (state.file) add(state.file);
   if (state.loading) show(state.loading);
   else if (state.server === "starting")
-    show({ label: "Starting the checker…" });
+    show({ label: i18n.t("Starting the checker…") });
   else if (state.server === "failed")
-    add("The checker couldn't start", "err");
+    add(i18n.t("The checker couldn't start"), "err");
   else if (state.server === "stopped")
-    add("The checker stopped: reload to start it again", "err");
+    add(i18n.t("The checker stopped: reload to start it again"), "err");
   else {
     if (state.work) show(state.work);
     else if (files) {
       add(
         open === files
-          ? `${plural(files, "file")} checked`
-          : `${open} of ${files} files checked`,
+          ? i18n.t(
+              "{count, plural, one {# file checked} other {# files checked}}",
+              { count: files },
+            )
+          : i18n.t(
+              "{open} of {count, plural, one {# file} other {# files}} checked",
+              {
+                open,
+                count: files,
+              },
+            ),
       );
-      if (state.checking) add("Checking…");
+      if (state.checking) add(i18n.t("Checking…"));
     }
     if (totals.errors)
-      add(plural(totals.errors, "error"), "err", "next-problem");
+      add(
+        i18n.t("{count, plural, one {# error} other {# errors}}", {
+          count: totals.errors,
+        }),
+        "err",
+        "next-problem",
+      );
     if (totals.warnings)
-      add(plural(totals.warnings, "warning"), "warn", "next-problem");
+      add(
+        i18n.t("{count, plural, one {# warning} other {# warnings}}", {
+          count: totals.warnings,
+        }),
+        "warn",
+        "next-problem",
+      );
     if (totals.goals)
-      add(plural(totals.goals, "open goal"), "goal", "next-goal");
+      add(
+        i18n.t("{count, plural, one {# open goal} other {# open goals}}", {
+          count: totals.goals,
+        }),
+        "goal",
+        "next-goal",
+      );
     const quiet = !state.work && !state.checking;
     if (quiet && files && !totals.errors && !totals.warnings && !totals.goals)
-      add("No problems");
+      add(i18n.t("No problems"));
   }
   // With somewhere to commit them, the count opens the commit form.
   if (state.edited)
     add(
-      `${plural(state.edited, "file")} edited`,
+      i18n.t("{count, plural, one {# file edited} other {# files edited}}", {
+        count: state.edited,
+      }),
       "",
       state.canCommit ? "commit" : undefined,
     );
@@ -112,20 +157,57 @@ export function renderStatus(status: HTMLElement, state: StatusState): void {
     add(state.outside.text, "status-warning err");
     const { overwrite } = state.outside;
     add(
-      "Reload",
+      i18n.t(
+        "Reload",
+        {},
+        {
+          comment: "Button: reads files changed outside Vienna again.",
+        },
+      ),
       "status-act",
       "reload",
       overwrite
-        ? "Take the folder's version, dropping your edits that weren't saved"
-        : "Take the folder's version",
+        ? i18n.t(
+            "Take the folder's version, dropping your edits that weren't saved",
+          )
+        : i18n.t("Take the folder's version"),
     );
     if (overwrite)
       add(
-        "Overwrite",
+        i18n.t(
+          "Overwrite",
+          {},
+          {
+            comment:
+              "Button: saves your version over files changed outside Vienna.",
+          },
+        ),
         "status-act",
         "overwrite",
-        "Save your version over the folder's",
+        i18n.t("Save your version over the folder's"),
       );
+  }
+  if (state.failure) {
+    add(state.failure, "status-warning err");
+    add(
+      i18n.t(
+        "Restart",
+        {},
+        { comment: "Button: runs a plugin that stopped or broke afresh." },
+      ),
+      "status-act",
+      "restart-plugin",
+      i18n.t("Run the plugin again, from the start"),
+    );
+    add(
+      i18n.t(
+        "Dismiss",
+        {},
+        { comment: "Button: sets aside the news that a plugin broke." },
+      ),
+      "status-act",
+      "dismiss-plugin",
+    );
   }
   if (state.notice) add(state.notice, "status-note");
   if (state.commit) add(state.commit.slice(0, 7), "hash");

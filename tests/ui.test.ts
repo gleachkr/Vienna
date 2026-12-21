@@ -6,10 +6,10 @@ import {
   offsetOf,
   toEditorDiagnostics,
 } from "../src/lsp/diagnostics";
-import { sanitize } from "../src/settings";
+import { type Settings, sanitize } from "../src/settings";
 import { indexProject } from "../src/symbols";
 import { groupByDir } from "../src/ui/files";
-import { matchedAt, rank, score } from "../src/ui/match";
+import { describedScore, matchedAt, rank, score } from "../src/ui/match";
 
 test("ranking prefers exact names, then prefixes, then substrings", () => {
   const names = ["mp_and", "and_comm", "and", "comm_and", "a_n_d"];
@@ -21,6 +21,27 @@ test("ranking prefers exact names, then prefixes, then substrings", () => {
     "a_n_d",
   ]);
   expect(score("xyz", "and")).toBeNull();
+});
+
+test("an item is found by a word of its description, below its label", () => {
+  const items = [
+    { label: "Show preview", note: "a view, from the LaTeX plugin" },
+    { label: "l_a_t_e_x", note: "" },
+    { label: "latex_comm", note: "" },
+  ];
+  const found = rank(
+    "latex",
+    items,
+    (x) => x.label,
+    60,
+    false,
+    (x) => x.note,
+  ).map((x) => x.label);
+  expect(found).toEqual(["latex_comm", "Show preview", "l_a_t_e_x"]);
+  // A word's start, not its middle, and never scattered.
+  expect(describedScore("view", "a view, from")).not.toBeNull();
+  expect(describedScore("iew", "a view, from")).toBeNull();
+  expect(describedScore("avf", "a view, from")).toBeNull();
 });
 
 test("files are grouped under their directories, the top level first", () => {
@@ -91,11 +112,17 @@ test("diagnostic positions follow edits the server hasn't seen", () => {
 });
 
 test("settings keep only allowed values", () => {
-  expect(sanitize({ theme: "dark" })).toEqual({ theme: "dark" });
-  expect(sanitize({ theme: "purple", extra: 1 })).toEqual({
-    theme: "system",
+  const defaults: Settings = { theme: "system", language: "browser" };
+  expect(sanitize({ theme: "dark" })).toEqual({ ...defaults, theme: "dark" });
+  expect(sanitize({ theme: "purple", extra: 1 })).toEqual(defaults);
+  expect(sanitize(null)).toEqual(defaults);
+  expect(sanitize({ language: "de" })).toEqual({
+    ...defaults,
+    language: "de",
   });
-  expect(sanitize(null)).toEqual({ theme: "system" });
+  expect(sanitize({ language: "fr" })).toEqual(defaults);
+  // Kept, though not offered: the pseudolocale, for tests.
+  expect(sanitize({ language: "en-XA" }).language).toBe("en-XA");
 });
 
 test("matched characters: one run for a substring, else in order", () => {

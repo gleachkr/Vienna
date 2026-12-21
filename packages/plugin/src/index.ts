@@ -7,6 +7,8 @@ export {
   type LanguageJson,
   type Permission,
   type PluginJson,
+  type PluginJsonWord,
+  pluginJsonWords,
   type ResourceJson,
   type SettingJson,
 } from "./plugin-json";

@@ -15,7 +15,10 @@
     "lint": "biome lint .",
     "format": "biome format --write .",
     "validate": "bun run check && bun test && biome ci .",
-    "e2e": "bun tests/e2e/run.ts"
+    "e2e": "bun tests/e2e/run.ts",
+    "i18n": "lingui extract --clean && lingui compile",
+    "i18n:check": "bun scripts/i18n-check.ts",
+    "i18n:coverage": "bun scripts/i18n-check.ts --coverage"
   },
   "dependencies": {
     "@aufbau/compiler": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
@@ -32,6 +35,7 @@
     "@fontsource-variable/jost": "^5.3.1",
     "@fontsource/juliamono": "5.2.2",
     "@lezer/highlight": "^1.2.5",
+    "@lingui/core": "6.6.0",
     "buffer": "6.0.3",
     "isomorphic-git": "1.44.19",
     "smol-toml": "1.9.1"
@@ -41,6 +45,9 @@
     "@aufbau/vienna-plugin": "workspace:*",
     "@aufbau/vienna-project": "workspace:*",
     "@biomejs/biome": "2.5.2",
+    "@lingui/cli": "6.6.0",
+    "@lingui/conf": "6.6.0",
+    "@lingui/format-po": "6.6.0",
     "@types/bun": "^1.4.5",
     "elkjs": "0.9.3",
     "typescript": "^7.0.2",

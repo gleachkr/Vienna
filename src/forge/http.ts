@@ -1,6 +1,8 @@
 // Requests to forges: one place for errors worth explaining, the sign-in
 // token, and the development mirror.
 
+import { i18n } from "../i18n";
+
 export type ForgeErrorKind =
   | "not-found"
   | "unauthorized"
@@ -54,14 +56,12 @@ export interface RequestContext {
   fetch?: Fetch;
 }
 
-/** When a limit resets, as a time of day; from a Unix time in seconds. */
+/** When a limit resets, as a time of day, from a Unix time in seconds. */
 function resetTime(seconds: number): string {
-  return seconds
-    ? new Date(seconds * 1000).toLocaleTimeString([], {
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : "in an hour";
+  return new Date(seconds * 1000).toLocaleTimeString(i18n.locale, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 /** GET a forge URL, turning failures into errors a person can act on. */
@@ -116,7 +116,7 @@ async function forgeRequest(
     });
   } catch {
     throw new ForgeError(
-      `Couldn't reach ${name}. Check your connection.`,
+      i18n.t("Couldn't reach {name}. Check your connection.", { name }),
       "network",
       host,
     );
@@ -126,8 +126,10 @@ async function forgeRequest(
   if (status === 401) {
     throw new ForgeError(
       token
-        ? `${name} didn't accept your sign-in. Sign in again.`
-        : `${name} asks you to sign in for that repository.`,
+        ? i18n.t("{name} didn't accept your sign-in. Sign in again.", {
+            name,
+          })
+        : i18n.t("{name} asks you to sign in for that repository.", { name }),
       "unauthorized",
       host,
       false,
@@ -140,8 +142,14 @@ async function forgeRequest(
   if (status === 404 || (status === 422 && reading)) {
     throw new ForgeError(
       token
-        ? `${name} couldn't find that repository or ref, or your sign-in can't see it.`
-        : `${name} couldn't find that repository or ref. If it's private, sign in first.`,
+        ? i18n.t(
+            "{name} couldn't find that repository or ref, or your sign-in can't see it.",
+            { name },
+          )
+        : i18n.t(
+            "{name} couldn't find that repository or ref. If it's private, sign in first.",
+            { name },
+          ),
       "not-found",
       host,
       false,
@@ -156,9 +164,28 @@ async function forgeRequest(
       response.headers.get("x-ratelimit-reset") ??
         response.headers.get("ratelimit-reset"),
     );
-    const who = token ? "your account" : "anonymous requests";
+    // When it resets, if the forge said; else, in an hour, as GitHub's do.
+    const time = reset ? resetTime(reset) : null;
     throw new ForgeError(
-      `${name}'s limit for ${who} has been reached. Try again after ${resetTime(reset)}${token ? "" : ", or sign in"}.`,
+      token
+        ? time
+          ? i18n.t(
+              "{name}'s limit for your account has been reached. Try again after {time}.",
+              { name, time },
+            )
+          : i18n.t(
+              "{name}'s limit for your account has been reached. Try again in an hour.",
+              { name },
+            )
+        : time
+          ? i18n.t(
+              "{name}'s limit for anonymous requests has been reached. Try again after {time}, or sign in.",
+              { name, time },
+            )
+          : i18n.t(
+              "{name}'s limit for anonymous requests has been reached. Try again in an hour, or sign in.",
+              { name },
+            ),
       "rate-limit",
       host,
       false,
@@ -166,7 +193,7 @@ async function forgeRequest(
     );
   }
   throw new ForgeError(
-    `${name} answered ${status} for ${url}.`,
+    i18n.t("{name} answered {status} for {url}.", { name, status, url }),
     "other",
     host,
     false,

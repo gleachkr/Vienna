@@ -54,8 +54,10 @@ export interface Source {
    * `@feature/x/spec`, the forge says whether `x` is part of the branch.
    */
   folder?: string;
-  /** Who it comes from, for "Reload from …": "GitHub", "this folder". */
+  /** Who it comes from, for "Reload from …": "GitHub", say. */
   origin: string;
+  /** A folder on this computer, or its files copied into the browser. */
+  local?: "folder" | "copy";
   /** The host to sign in to when it needs signing in. */
   host?: string;
   /** Whether file contents are immutable per blob id (so worth caching). */

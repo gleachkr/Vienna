@@ -9,6 +9,7 @@ import { LSPPlugin } from "@codemirror/lsp-client";
 import type { ChangeSet, Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type * as lsp from "vscode-languageserver-protocol";
+import { i18n } from "../i18n";
 import type { ProjectFile } from "./workspace";
 
 export interface Counts {
@@ -91,7 +92,18 @@ export function toEditorDiagnostics(
       severity: SEVERITY[item.severity ?? 1] ?? "error",
       message:
         typeof item.message === "string" ? item.message : item.message.value,
-      ...(item.code === SEARCH_STATUS ? { source: "search" } : {}),
+      ...(item.code === SEARCH_STATUS
+        ? {
+            source: i18n.t(
+              "search",
+              {},
+              {
+                comment:
+                  "Shown small under a message saying how a proof search ended: what it's from.",
+              },
+            ),
+          }
+        : {}),
       ...(source ? { source } : {}),
       ...(tags.length ? { markClass: tags.join(" ") } : {}),
     };

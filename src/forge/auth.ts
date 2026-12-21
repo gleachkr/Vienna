@@ -7,6 +7,7 @@
 //
 // Tokens are kept per host in local storage, refreshed when they expire.
 
+import { i18n } from "../i18n";
 import { messageOf } from "../text";
 import { config } from "./config";
 import { type Fetch, routed } from "./http";
@@ -177,7 +178,8 @@ export async function beginSignIn(
   returnTo = location.href,
 ): Promise<void> {
   const target = signInTarget(host);
-  if (!target) throw new Error(`Signing in to ${host} isn't set up.`);
+  if (!target)
+    throw new Error(i18n.t("Signing in to {host} isn't set up.", { host }));
   const verifier = randomText();
   const state = randomText(16);
   const pending: Pending = { host, verifier, returnTo };
@@ -223,21 +225,29 @@ export async function completeSignIn(
   if (!pending) {
     return {
       returnTo: callbackUrl(),
-      error: "That sign-in had expired, or didn't start here. Try again.",
+      error: i18n.t(
+        "That sign-in had expired, or didn't start here. Try again.",
+      ),
     };
   }
   const target = signInTarget(pending.host);
   const returnTo = pending.returnTo;
   const name = forgeName(pending.host);
   if (!target)
-    return { returnTo, error: `Signing in to ${name} isn't set up.` };
+    return {
+      returnTo,
+      error: i18n.t("Signing in to {host} isn't set up.", { host: name }),
+    };
   if (params.has("error")) {
     const denied = params.get("error") === "access_denied";
     return {
       returnTo,
       error: denied
-        ? `Signing in to ${name} was cancelled.`
-        : `${name} didn't sign you in: ${params.get("error_description") ?? params.get("error")}.`,
+        ? i18n.t("Signing in to {name} was cancelled.", { name })
+        : i18n.t("{name} didn't sign you in: {reason}.", {
+            name,
+            reason: params.get("error_description") ?? params.get("error"),
+          }),
     };
   }
   try {
@@ -258,7 +268,10 @@ export async function completeSignIn(
   } catch (error) {
     return {
       returnTo,
-      error: `Couldn't finish signing in to ${name}: ${messageOf(error)}`,
+      error: i18n.t("Couldn't finish signing in to {name}: {reason}", {
+        name,
+        reason: messageOf(error),
+      }),
     };
   }
 }
@@ -301,7 +314,16 @@ async function exchange(
       Boolean(body.error) || [400, 401].includes(response.status);
     throw new (refused ? TokenRefused : Error)(
       String(
-        body.error_description ?? body.error ?? `status ${response.status}`,
+        body.error_description ??
+          body.error ??
+          i18n.t(
+            "status {status}",
+            { status: response.status },
+            {
+              comment:
+                "Why signing in failed, when the forge gave only an HTTP status.",
+            },
+          ),
       ),
     );
   }
@@ -326,7 +348,18 @@ async function whoAmI(
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!response.ok)
-    throw new Error(`couldn't read your account (${response.status})`);
+    throw new Error(
+      i18n.t(
+        "couldn't read your account ({status})",
+        {
+          status: response.status,
+        },
+        {
+          comment:
+            "Ends “Couldn't finish signing in to …: ”. An HTTP status.",
+        },
+      ),
+    );
   const user = await response.json();
   return String(user.login ?? user.username ?? "");
 }

@@ -15,6 +15,10 @@
 // a theorem it cites mentions the same. Any edge touching a definition is
 // one of those (a proof cites no definition).
 //
+// Axioms, when drawn, are cited as theorems are (`toDraw`), so the edges
+// from them are reduced with the citations, and an axiom's neighborhood is
+// what rests on it.
+//
 // Pure: the view draws what this says, the tests check it.
 
 import type { BlueprintNode, Status } from "@aufbau/vienna-project/blueprint";
@@ -35,8 +39,8 @@ export const groupOf = (path: string) => path.replace(/\.(mm0|auf)$/, "");
 export interface DrawnNode {
   id: string;
   label: string;
-  /** A theorem or lemma, or a file of them, or a definition. */
-  kind: "theorem" | "file" | "definition";
+  /** A theorem or lemma, or a file of them, or a definition or axiom. */
+  kind: "theorem" | "file" | "definition" | "axiom";
   /** What it's grouped under, when drawn standing alone. */
   group: string;
   /** A lemma: an .auf file's own, stated nowhere else. */
@@ -78,6 +82,30 @@ export interface Clipped {
   id: string;
   side: "uses" | "users";
   count: number;
+}
+
+/**
+ * What's drawn of the blueprint: definitions and axioms only if asked for;
+ * axioms drawn, each proof cites those it does as it cites theorems. An
+ * axiom no proof cites isn't drawn: there's nothing to join it to (and
+ * Aufbau may use it unseen, a congruence in its conversions, say).
+ */
+export function toDraw(
+  all: readonly BlueprintNode[],
+  show: { definitions: boolean; axioms: boolean },
+): BlueprintNode[] {
+  const cited = new Set(all.flatMap((n) => n.axioms));
+  return all
+    .filter(
+      (n) =>
+        (show.definitions || n.kind !== "definition") &&
+        (n.kind !== "axiom" || (show.axioms && cited.has(n.id))),
+    )
+    .map((n) =>
+      show.axioms && n.axioms.length
+        ? { ...n, uses: [...n.uses, ...n.axioms] }
+        : n,
+    );
 }
 
 /** Where a project's blueprint starts. */
@@ -125,7 +153,8 @@ export function drawn(nodes: readonly BlueprintNode[], scope: Scope): Drawn {
     nodes: kept.map((n) => ({
       id: n.id,
       label: n.name,
-      kind: n.kind === "definition" ? "definition" : "theorem",
+      kind:
+        n.kind === "definition" || n.kind === "axiom" ? n.kind : "theorem",
       group: groupOf(n.path),
       ...(n.kind === "lemma" ? { lemma: true } : {}),
     })),
@@ -301,7 +330,9 @@ export function neighborhood(
 
 /** The files, each joined to the files whose theorems its proofs cite. */
 function fileGraph(all: readonly BlueprintNode[]): Drawn {
-  const nodes = all.filter((n) => n.kind !== "definition");
+  const nodes = all.filter(
+    (n) => n.kind !== "definition" && n.kind !== "axiom",
+  );
   const groupOfId = new Map(nodes.map((n) => [n.id, groupOf(n.path)]));
   const groups = [...new Set(nodes.map((n) => groupOf(n.path)))];
   const edges = new Set<string>();
@@ -498,6 +529,7 @@ export function tally(
     unchecked: 0,
   };
   for (const node of nodes)
-    if (node.kind !== "definition") out[node.status]++;
+    if (node.kind !== "definition" && node.kind !== "axiom")
+      out[node.status]++;
   return out;
 }

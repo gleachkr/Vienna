@@ -5,6 +5,7 @@
 
 import { API } from "@aufbau/vienna-plugin";
 import { parse } from "smol-toml";
+import { i18n } from "../i18n";
 import { type ConfigSpec, parseConfiguration } from "./configuration";
 
 /**
@@ -28,6 +29,9 @@ export interface Manifest {
   /** What couldn't be read, in words, one entry per thing. */
   problems: string[];
 }
+
+/** A plugin.json or vienna.toml key, as messages show it. */
+const code = (key: string) => `\`${key}\``;
 
 /** Whether Vienna fetches from `url`: https, or http on this computer. */
 function fetchable(url: URL): boolean {
@@ -58,7 +62,11 @@ export function parseManifest(text: string): Manifest {
     const message = error instanceof Error ? error.message : String(error);
     return {
       plugins: [],
-      problems: [`vienna.toml can't be read: ${message.split("\n")[0]}`],
+      problems: [
+        i18n.t("vienna.toml can't be read: {reason}", {
+          reason: message.split("\n")[0],
+        }),
+      ],
     };
   }
   const table = data.plugins;
@@ -66,35 +74,55 @@ export function parseManifest(text: string): Manifest {
   if (!isRecord(table)) {
     return {
       plugins: [],
-      problems: ["vienna.toml: `plugins` isn't a table."],
+      problems: [
+        i18n.t("vienna.toml: {field} isn't a table.", {
+          field: code("plugins"),
+        }),
+      ],
     };
   }
   const plugins: PluginRef[] = [];
   for (const [name, entry] of Object.entries(table)) {
     if (!isRecord(entry)) {
-      problems.push(`Plugin "${name}" isn't a table.`);
+      problems.push(i18n.t('Plugin "{name}" isn\'t a table.', { name }));
       continue;
     }
     if (typeof entry.path === "string" && entry.url === undefined) {
       problems.push(
-        `Plugin "${name}": plugins from the repository itself (\`path\`) aren't supported yet; name it by \`url\`.`,
+        i18n.t(
+          'Plugin "{name}": plugins from the repository itself ({path}) aren\'t supported yet; name it by {url}.',
+          { name, path: code("path"), url: code("url") },
+        ),
       );
       continue;
     }
     if (typeof entry.url !== "string") {
-      problems.push(`Plugin "${name}" has no \`url\`.`);
+      problems.push(
+        i18n.t('Plugin "{name}" has no {field}.', {
+          name,
+          field: code("url"),
+        }),
+      );
       continue;
     }
     let descriptor: string;
     try {
       descriptor = descriptorUrl(entry.url);
     } catch {
-      problems.push(`Plugin "${name}": "${entry.url}" isn't a URL.`);
+      problems.push(
+        i18n.t('Plugin "{name}": "{url}" isn\'t a URL.', {
+          name,
+          url: entry.url,
+        }),
+      );
       continue;
     }
     if (!fetchable(new URL(descriptor))) {
       problems.push(
-        `Plugin "${name}": Vienna loads plugins only over https (or http from this computer).`,
+        i18n.t(
+          'Plugin "{name}": Vienna loads plugins only over https (or http from this computer).',
+          { name },
+        ),
       );
       continue;
     }
@@ -174,34 +202,63 @@ export type ViewSpec = PanelSpec;
 /** A host name for a content security policy: nothing that could break out. */
 const HOST = /^(\*|(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?)$/i;
 
-export function parseDescriptor(text: string, name: string): Descriptor {
-  let data: unknown;
+/**
+ * `parseDescriptor(text, name, locale)`: the plugin.json in `text`, its
+ * words for people in `locale`'s language where its `translations` have
+ * them (see `translated`).
+ */
+export function parseDescriptor(
+  text: string,
+  name: string,
+  locale = i18n.locale,
+): Descriptor {
+  let parsed: unknown;
   try {
-    data = JSON.parse(text);
+    parsed = JSON.parse(text);
   } catch {
-    throw new Error(`${name}'s plugin.json isn't JSON.`);
+    throw new Error(i18n.t("{name}'s plugin.json isn't JSON.", { name }));
   }
-  if (!isRecord(data))
-    throw new Error(`${name}'s plugin.json isn't an object.`);
+  if (!isRecord(parsed))
+    throw new Error(
+      i18n.t("{name}'s plugin.json isn't an object.", { name }),
+    );
+  const data = translated(parsed, locale, name);
   const strings = (key: string): string[] => {
     const value = data[key] ?? [];
     if (!Array.isArray(value) || value.some((v) => typeof v !== "string"))
       throw new Error(
-        `${name}'s plugin.json: \`${key}\` isn't a list of strings.`,
+        i18n.t("{name}'s plugin.json: {field} isn't a list of strings.", {
+          name,
+          field: code(key),
+        }),
       );
     return value as string[];
   };
   const api = data.api;
   if (api !== API_VERSION) {
     throw new Error(
-      `${name} needs version ${String(api)} of Vienna's plugin API; this Vienna has version ${API_VERSION}.`,
+      i18n.t(
+        "{name} needs version {needed} of Vienna's plugin API; this Vienna has version {version}.",
+        { name, needed: String(api), version: API_VERSION },
+      ),
     );
   }
   if (typeof data.main !== "string" || !data.main)
-    throw new Error(`${name}'s plugin.json has no \`main\`.`);
+    throw new Error(
+      i18n.t("{name}'s plugin.json has no {field}.", {
+        name,
+        field: code("main"),
+      }),
+    );
   const network = strings("network");
   const bad = network.find((host) => !HOST.test(host));
-  if (bad) throw new Error(`${name}'s plugin.json: "${bad}" isn't a host.`);
+  if (bad)
+    throw new Error(
+      i18n.t("{name}'s plugin.json: \"{host}\" isn't a host.", {
+        name,
+        host: bad,
+      }),
+    );
   return {
     title: typeof data.name === "string" && data.name ? data.name : name,
     version: typeof data.version === "string" ? data.version : "",
@@ -218,24 +275,121 @@ export function parseDescriptor(text: string, name: string): Descriptor {
   };
 }
 
+/**
+ * A plugin.json with its words for people in `locale`'s language: its
+ * name, its panels' and views' titles, and its settings' titles,
+ * descriptions and choices, each as `translations[locale]` has it, keyed
+ * by the English (a language's own table, else its primary subtag's:
+ * `de` for `de-AT`), else as written.
+ */
+function translated(
+  data: Record<string, unknown>,
+  locale: string,
+  name: string,
+): Record<string, unknown> {
+  const all = data.translations;
+  if (all === undefined) return data;
+  if (
+    !isRecord(all) ||
+    Object.values(all).some(
+      (table) =>
+        !isRecord(table) ||
+        Object.values(table).some((text) => typeof text !== "string"),
+    )
+  )
+    throw new Error(
+      i18n.t(
+        "{name}'s plugin.json: {field} isn't an object of languages, each of English text to its translation.",
+        { name, field: code("translations") },
+      ),
+    );
+  const table = (all[locale] ?? all[locale.split("-")[0] ?? ""]) as
+    | Record<string, string>
+    | undefined;
+  if (!table) return data;
+  const one = (text: unknown) =>
+    typeof text === "string" && Object.hasOwn(table, text)
+      ? table[text]
+      : text;
+  const each = (texts: unknown) =>
+    Array.isArray(texts) ? texts.map(one) : texts;
+  const frames = (list: unknown) =>
+    Array.isArray(list)
+      ? list.map((frame) =>
+          isRecord(frame) ? { ...frame, title: one(frame.title) } : frame,
+        )
+      : list;
+  const out: Record<string, unknown> = {
+    ...data,
+    name: one(data.name),
+    panels: frames(data.panels),
+    views: frames(data.views),
+  };
+  const configuration = data.configuration;
+  if (isRecord(configuration) && isRecord(configuration.properties)) {
+    const properties: Record<string, unknown> = {};
+    for (const [key, setting] of Object.entries(configuration.properties))
+      properties[key] = isRecord(setting)
+        ? {
+            ...setting,
+            title: one(setting.title),
+            description: one(setting.description),
+            enumItemLabels: each(setting.enumItemLabels),
+            enumDescriptions: each(setting.enumDescriptions),
+          }
+        : setting;
+    out.configuration = { ...configuration, properties };
+  }
+  return out;
+}
+
 const SHA256 = /^[0-9a-f]{64}$/;
 
 function resourcesOf(value: unknown, name: string): ResourceSpec[] {
   if (value === undefined) return [];
-  const bad = (why: string) =>
-    new Error(`${name}'s plugin.json: \`resources\` ${why}.`);
-  if (!Array.isArray(value)) throw bad("isn't a list");
+  if (!Array.isArray(value))
+    throw new Error(
+      i18n.t("{name}'s plugin.json: {field} isn't a list.", {
+        name,
+        field: code("resources"),
+      }),
+    );
   return value.map((entry) => {
     if (!isRecord(entry) || typeof entry.url !== "string" || !entry.url)
-      throw bad("has an entry without a `url`");
+      throw new Error(
+        i18n.t(
+          "{name}'s plugin.json: {field} has an entry without a {property}.",
+          { name, field: code("resources"), property: code("url") },
+        ),
+      );
     const sha256 =
       typeof entry.sha256 === "string" ? entry.sha256.toLowerCase() : "";
     if (!SHA256.test(sha256))
-      throw bad(`gives ${entry.url} no \`sha256\` (64 hex digits)`);
+      throw new Error(
+        i18n.t(
+          "{name}'s plugin.json: {field} gives {url} no {property} (64 hex digits).",
+          {
+            name,
+            field: code("resources"),
+            url: entry.url,
+            property: code("sha256"),
+          },
+        ),
+      );
     if (entry.size === undefined) return { url: entry.url, sha256 };
     const size = entry.size;
     if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0)
-      throw bad(`gives ${entry.url} a \`size\` that isn't a number of bytes`);
+      throw new Error(
+        i18n.t(
+          "{name}'s plugin.json: {field} gives {url} a {property} that isn't a number of bytes.",
+          {
+            name,
+            field: code("resources"),
+            url: entry.url,
+            property: code("size"),
+          },
+        ),
+      );
     return { url: entry.url, sha256, size };
   });
 }
@@ -247,25 +401,50 @@ const RESERVED = [".mm0", ".auf", ".toml"];
 
 function languagesOf(value: unknown, name: string): LanguageSpec[] {
   if (value === undefined) return [];
-  const bad = (why: string) =>
-    new Error(`${name}'s plugin.json: \`languages\` ${why}.`);
-  if (!Array.isArray(value)) throw bad("isn't a list");
+  if (!Array.isArray(value))
+    throw new Error(
+      i18n.t("{name}'s plugin.json: {field} isn't a list.", {
+        name,
+        field: code("languages"),
+      }),
+    );
   return value.map((entry) => {
     if (!isRecord(entry) || typeof entry.id !== "string")
-      throw bad("has an entry without an `id`");
+      throw new Error(
+        i18n.t(
+          "{name}'s plugin.json: {field} has an entry without an {property}.",
+          { name, field: code("languages"), property: code("id") },
+        ),
+      );
     if (!LANGUAGE_ID.test(entry.id))
-      throw bad(`has "${entry.id}", which isn't a language id`);
+      throw new Error(
+        i18n.t(
+          "{name}'s plugin.json: {field} has \"{id}\", which isn't a language id.",
+          { name, field: code("languages"), id: entry.id },
+        ),
+      );
     const extensions = entry.extensions;
     if (
       !Array.isArray(extensions) ||
       !extensions.length ||
       extensions.some((e) => typeof e !== "string" || !EXTENSION.test(e))
     )
-      throw bad(`gives ${entry.id} no extensions such as ".typ"`);
+      throw new Error(
+        i18n.t(
+          '{name}\'s plugin.json: {field} gives {id} no extensions such as ".typ".',
+          { name, field: code("languages"), id: entry.id },
+        ),
+      );
     const taken = (extensions as string[]).find((e) =>
       RESERVED.includes(e.toLowerCase()),
     );
-    if (taken) throw bad(`claims ${taken}, which is Aufbau's`);
+    if (taken)
+      throw new Error(
+        i18n.t(
+          "{name}'s plugin.json: {field} claims {extension}, which is Aufbau's.",
+          { name, field: code("languages"), extension: taken },
+        ),
+      );
     return {
       id: entry.id,
       extensions: (extensions as string[]).map((e) => e.toLowerCase()),
@@ -280,7 +459,10 @@ function permissionsOf(asked: string[], name: string): Permission[] {
   );
   if (unknown)
     throw new Error(
-      `${name} asks for the permission "${unknown}", which this Vienna doesn't have.`,
+      i18n.t(
+        '{name} asks for the permission "{permission}", which this Vienna doesn\'t have.',
+        { name, permission: unknown },
+      ),
     );
   return [...new Set(asked)] as Permission[];
 }
@@ -292,16 +474,36 @@ function framesOf(
   key: "panels" | "views",
 ): PanelSpec[] {
   if (value === undefined) return [];
-  const bad = (why: string) =>
-    new Error(`${name}'s plugin.json: \`${key}\` ${why}.`);
-  if (!Array.isArray(value)) throw bad("isn't a list");
+  if (!Array.isArray(value))
+    throw new Error(
+      i18n.t("{name}'s plugin.json: {field} isn't a list.", {
+        name,
+        field: code(key),
+      }),
+    );
   const panels = value.map((panel): PanelSpec => {
-    if (!isRecord(panel)) throw bad("has an entry that isn't an object");
+    if (!isRecord(panel))
+      throw new Error(
+        i18n.t(
+          "{name}'s plugin.json: {field} has an entry that isn't an object.",
+          { name, field: code(key) },
+        ),
+      );
     const { id, title, main } = panel;
     if (typeof id !== "string" || !/^[a-z0-9-]+$/i.test(id))
-      throw bad("has an entry without an `id` of letters, digits and -");
+      throw new Error(
+        i18n.t(
+          "{name}'s plugin.json: {field} has an entry without an {property} of letters, digits and -.",
+          { name, field: code(key), property: code("id") },
+        ),
+      );
     if (typeof main !== "string" || !main)
-      throw bad(`has "${id}" without a \`main\``);
+      throw new Error(
+        i18n.t(
+          '{name}\'s plugin.json: {field} has "{id}" without a {property}.',
+          { name, field: code(key), id, property: code("main") },
+        ),
+      );
     return {
       id,
       title: typeof title === "string" && title ? title : id,
@@ -310,7 +512,17 @@ function framesOf(
   });
   const ids = new Set(panels.map((p) => p.id));
   if (ids.size < panels.length)
-    throw bad(`names a ${key === "panels" ? "panel" : "view"} twice`);
+    throw new Error(
+      key === "panels"
+        ? i18n.t("{name}'s plugin.json: {field} names a panel twice.", {
+            name,
+            field: code(key),
+          })
+        : i18n.t("{name}'s plugin.json: {field} names a view twice.", {
+            name,
+            field: code(key),
+          }),
+    );
   return panels;
 }
 

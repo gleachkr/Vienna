@@ -1,6 +1,7 @@
 // The file list: proof files grouped under their directories, each with its
 // problem count and a dot when it has unsaved edits.
 
+import { i18n } from "../i18n";
 import { addCounts, type Counts, NO_COUNTS } from "../lsp/diagnostics";
 
 export interface FileGroup {
@@ -103,9 +104,12 @@ export function renderFileList(
       if (state.edited(file.path) && !dot) {
         const edited = document.createElement("span");
         edited.className = "edited";
-        edited.title = "Unsaved edits in this browser";
+        edited.title = i18n.t("Unsaved edits in this browser");
         edited.setAttribute("role", "img");
-        edited.setAttribute("aria-label", "edited");
+        edited.setAttribute(
+          "aria-label",
+          i18n.t("edited", {}, { comment: "A file has unsaved edits." }),
+        );
         button.querySelector(":scope > .name")?.after(edited);
       } else if (!state.edited(file.path) && dot) dot.remove();
       setBadge(button, state.counts(file.path));
@@ -158,14 +162,31 @@ function setBadge(button: HTMLElement, counts: Counts | null): void {
   }
   // The worst kind present: errors, then warnings, then open goals (in
   // the quiet colour, as work left rather than something wrong).
-  const [kind, n, word] = counts.errors
-    ? (["err", counts.errors, "error"] as const)
+  const [kind, n] = counts.errors
+    ? (["err", counts.errors] as const)
     : counts.warnings
-      ? (["warn", counts.warnings, "warning"] as const)
+      ? (["warn", counts.warnings] as const)
       : counts.goals
-        ? (["goal", counts.goals, "open goal"] as const)
-        : ([null, 0, ""] as const);
+        ? (["goal", counts.goals] as const)
+        : ([null, 0] as const);
   setAttr(badge, "class", kind ? `count ${kind}` : "count");
   setText(badge, n ? String(n) : "");
-  setAttr(badge, "title", n ? `${n} ${word}${n === 1 ? "" : "s"}` : null);
+  const title =
+    kind === "err"
+      ? i18n.t("{count, plural, one {# error} other {# errors}}", {
+          count: n,
+        })
+      : kind === "warn"
+        ? i18n.t("{count, plural, one {# warning} other {# warnings}}", {
+            count: n,
+          })
+        : kind === "goal"
+          ? i18n.t(
+              "{count, plural, one {# open goal} other {# open goals}}",
+              {
+                count: n,
+              },
+            )
+          : null;
+  setAttr(badge, "title", title);
 }

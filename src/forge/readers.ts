@@ -2,6 +2,7 @@
 // list the proof files with their blob ids, and fetch a file's contents.
 // One reader per kind of forge; plain git servers are read by git.ts.
 
+import { i18n } from "../i18n";
 import {
   encodePath,
   ForgeError,
@@ -193,7 +194,10 @@ export const gitlab: Reader = {
     if (!ref) {
       const info = await (await forgeGet(base, context)).json();
       if (!info.default_branch) {
-        throw new ForgeError("That repository is empty.", "not-found");
+        throw new ForgeError(
+          i18n.t("That repository is empty."),
+          "not-found",
+        );
       }
       ref = String(info.default_branch);
     }
@@ -273,7 +277,10 @@ export const forgejo: Reader = {
     ).json();
     const commit = Array.isArray(commits) ? commits[0]?.sha : undefined;
     if (!commit) {
-      throw new ForgeError(`There are no commits on ${ref}.`, "not-found");
+      throw new ForgeError(
+        i18n.t("There are no commits on {ref}.", { ref }),
+        "not-found",
+      );
     }
     // Forgejo marks every page but the empty one after the last as
     // truncated, so the total count says when the listing is complete.

@@ -9,6 +9,7 @@
 // This module and isomorphic-git load only when a git server is opened.
 
 import { Buffer } from "buffer";
+import { i18n } from "../i18n";
 import { messageOf } from "../text";
 import { account } from "./auth";
 import {
@@ -70,7 +71,8 @@ async function resolve(spec: RepoSpec): Promise<{
   const find = (name: string) => refs.find((r) => r.ref === name);
   if (!spec.ref) {
     const head = find("HEAD");
-    if (!head) throw new ForgeError("That repository is empty.", "not-found");
+    if (!head)
+      throw new ForgeError(i18n.t("That repository is empty."), "not-found");
     const branch = head.target?.replace(/^refs\/heads\//, "") ?? "HEAD";
     return {
       ref: branch,
@@ -98,7 +100,10 @@ async function resolve(spec: RepoSpec): Promise<{
     };
   }
   throw new ForgeError(
-    `${spec.host} has no branch or tag called ${spec.ref}. (Plain git servers can open branches and tags, not single commits.)`,
+    i18n.t(
+      "{host} has no branch or tag called {ref}. (Plain git servers can open branches and tags, not single commits.)",
+      { host: spec.host, ref: spec.ref },
+    ),
     "not-found",
     spec.host,
   );
@@ -111,8 +116,12 @@ function explain(error: unknown, spec: RepoSpec): ForgeError {
   if (status === 401 || status === 403) {
     return new ForgeError(
       account(spec.host)
-        ? `${spec.host} didn't accept your user name and password.`
-        : `${spec.host} asks you to sign in for that repository.`,
+        ? i18n.t("{host} didn't accept your user name and password.", {
+            host: spec.host,
+          })
+        : i18n.t("{name} asks you to sign in for that repository.", {
+            name: spec.host,
+          }),
       "unauthorized",
       spec.host,
       true,
@@ -120,20 +129,26 @@ function explain(error: unknown, spec: RepoSpec): ForgeError {
   }
   if (status === 404) {
     return new ForgeError(
-      `${spec.host} couldn't find that repository.`,
+      i18n.t("{host} couldn't find that repository.", { host: spec.host }),
       "not-found",
       spec.host,
     );
   }
   if (error instanceof TypeError && /fetch|network/i.test(error.message)) {
     return new ForgeError(
-      `Couldn't reach ${spec.host}. If the server is up, it may not allow requests from this page: it needs to send Vienna's origin in Access-Control-Allow-Origin, on every answer.`,
+      i18n.t(
+        "Couldn't reach {host}. If the server is up, it may not allow requests from this page: it needs to send Vienna's origin in Access-Control-Allow-Origin, on every answer.",
+        { host: spec.host },
+      ),
       "network",
       spec.host,
     );
   }
   return new ForgeError(
-    `Reading ${spec.host} with git failed: ${messageOf(error)}`,
+    i18n.t("Reading {host} with git failed: {reason}", {
+      host: spec.host,
+      reason: messageOf(error),
+    }),
     "other",
     spec.host,
   );
@@ -214,7 +229,8 @@ export const git: Reader = {
       [...snapshot.files, ...(snapshot.others ?? [])].find(
         (f) => f.path === path,
       ) ?? (snapshot.manifest?.path === path ? snapshot.manifest : undefined);
-    if (!file) throw new ForgeError(`${path} isn't in this listing.`);
+    if (!file)
+      throw new ForgeError(i18n.t("{path} isn't in this listing.", { path }));
     const { fs } = await cloneAt(
       snapshot.spec,
       snapshot.ref,
@@ -226,7 +242,10 @@ export const git: Reader = {
     } catch {
       // The branch moved on since it was listed, and the file with it.
       throw new ForgeError(
-        `${path} has changed on ${snapshot.spec.host} since it was listed. Reload to read it again.`,
+        i18n.t(
+          "{path} has changed on {host} since it was listed. Reload to read it again.",
+          { path, host: snapshot.spec.host },
+        ),
       );
     }
   },
@@ -286,7 +305,9 @@ async function withBlobs(
     if (slash < 0) {
       const entry = updated.find((e) => e.path === path);
       if (entry && entry.type !== "blob")
-        throw new ForgeError(`${path} is a folder at the head, not a file.`);
+        throw new ForgeError(
+          i18n.t("{path} is a folder at the head, not a file.", { path }),
+        );
       if (entry) entry.oid = oid;
       else updated.push({ mode: "100644", path, oid, type: "blob" });
       continue;
@@ -299,7 +320,9 @@ async function withBlobs(
   for (const [dir, inner] of nested) {
     const entry = updated.find((e) => e.path === dir);
     if (entry && entry.type !== "tree")
-      throw new ForgeError(`${dir} is a file at the head, not a folder.`);
+      throw new ForgeError(
+        i18n.t("{path} is a file at the head, not a folder.", { path: dir }),
+      );
     const oid = await withBlobs(fs, entry?.oid ?? null, inner);
     if (entry) entry.oid = oid;
     else updated.push({ mode: "040000", path: dir, oid, type: "tree" });
@@ -313,14 +336,17 @@ async function signedInBranch(snapshot: RepoSnapshot) {
   const signedIn = account(spec.host);
   if (!signedIn?.basic) {
     throw new CommitRefusal(
-      `Sign in to ${spec.host} to commit.`,
+      i18n.t("Sign in to {name} to commit.", { name: spec.host }),
       "credentials",
     );
   }
   const head = await resolve({ ...spec, ref: snapshot.ref });
   if (!head.branch) {
     throw new CommitRefusal(
-      `${head.ref} isn't a branch (it's a tag), and only a branch can take a commit.`,
+      i18n.t(
+        "{ref} isn't a branch (it's a tag), and only a branch can take a commit.",
+        { ref: head.ref },
+      ),
     );
   }
   return { signedIn, head };
@@ -400,7 +426,12 @@ export const gitCommitter: Committer = {
     }
     if (!result.ok) {
       const why = result.error ?? Object.values(result.refs)[0]?.error;
-      throw new ForgeError(`${spec.host} refused the push: ${why}`);
+      throw new ForgeError(
+        i18n.t("{host} refused the push: {reason}", {
+          host: spec.host,
+          reason: why,
+        }),
+      );
     }
     // The clone now holds the new commit; reading it needs nothing more.
     clones.set(oid, fs);

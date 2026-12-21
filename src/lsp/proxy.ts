@@ -17,6 +17,15 @@
 // - owner: the file's owner alone (rename, formatting): an untrusted
 //   plugin doesn't rename in a proof, and two renamers would collide.
 //
+// Names across the files (`workspace/symbol`), about no one file, are
+// everyone's who offers them, joined.
+//
+// A completion item resolved (`completionItem/resolve`: its documentation
+// fetched when it's chosen) is asked of the server that gave it, with the
+// item as that server gave it: the items shared out are tagged
+// (`data.viennaCompletion`), and the last list's kept. What it adds
+// (documentation, detail) goes into the item as the client has it.
+//
 // A file's owner is Aufbau for a theory or proof file, the plugin that
 // declares its type (plugin.json `languages`) for another; the other
 // plugins that see the file are asked after. A server is asked only for
@@ -37,6 +46,7 @@ import type { Text } from "@codemirror/state";
 import type * as lsp from "vscode-languageserver-protocol";
 import {
   asLocations,
+  type CompletionOrigin,
   joinLocations,
   mergeCapabilities,
   mergeCompletions,
@@ -97,6 +107,9 @@ const POLICY: Record<string, [Kind, keyof lsp.ServerCapabilities]> = {
   "textDocument/documentSymbol": ["first", "documentSymbolProvider"],
   "textDocument/signatureHelp": ["first", "signatureHelpProvider"],
   "textDocument/semanticTokens/full": ["first", "semanticTokensProvider"],
+  "textDocument/selectionRange": ["first", "selectionRangeProvider"],
+  "textDocument/documentLink": ["first", "documentLinkProvider"],
+  "textDocument/foldingRange": ["first", "foldingRangeProvider"],
   "textDocument/rename": ["owner", "renameProvider"],
   "textDocument/prepareRename": ["owner", "renameProvider"],
   "textDocument/formatting": ["owner", "documentFormattingProvider"],
@@ -190,10 +203,17 @@ export class LanguageProxy implements Transport {
   private aufbau: lsp.ServerCapabilities | null = null;
   /** Whose each item of the last completion list shared out was. */
   private lastCompletion: {
+    /** Its number, in its items' tags. */
+    serial: number;
     uri: string;
     position: lsp.Position;
     sources: (string | null)[];
+    /** Its items as the client has them, tagged. */
+    items: lsp.CompletionItem[];
+    /** As each server gave them. */
+    origins: CompletionOrigin<Asked>[];
   } | null = null;
+  private completions = 0;
 
   constructor(
     /** Aufbau's server. */
@@ -219,12 +239,45 @@ export class LanguageProxy implements Transport {
       return;
     }
     if (value.method === "initialize") this.initializeId = value.id ?? null;
+    if (value.method === "workspace/symbol" && value.id !== undefined) {
+      this.symbols(value, message);
+      return;
+    }
+    if (value.method === "completionItem/resolve" && value.id !== undefined) {
+      void this.resolveCompletion(value, message);
+      return;
+    }
+    // A selection to format, where the file's server formats only whole
+    // files: the whole file, as Shift-Alt-F has it.
+    if (
+      value.method === "textDocument/rangeFormatting" &&
+      uri &&
+      !this.askedFor(uri, value).length
+    ) {
+      const { range: _, ...params } = value.params as { range: unknown };
+      value = { ...value, method: "textDocument/formatting", params };
+      message = JSON.stringify(value);
+    }
     const policy = value.method ? POLICY[value.method] : undefined;
     if (!policy || value.id === undefined || !uri) {
       this.server.send(message);
       return;
     }
     const asked = this.askedFor(uri, value);
+    // A renamer that doesn't check first: the client's own check (the
+    // word at the caret), as LSP has it.
+    if (value.method === "textDocument/prepareRename" && asked.length) {
+      const by = asked[0] as Asked;
+      const rename = (by === null ? this.aufbau : by.capabilities())
+        ?.renameProvider;
+      if (!(typeof rename === "object" && rename.prepareProvider)) {
+        this.answer(value.id, {
+          ok: true,
+          result: { defaultBehavior: true },
+        });
+        return;
+      }
+    }
     // Aufbau's alone: as before, untouched.
     if (asked.length === 1 && asked[0] === null) {
       this.server.send(message);
@@ -332,23 +385,54 @@ export class LanguageProxy implements Transport {
   }
 
   /**
-   * Whose each item was, of the completions last shared out at `position`
-   * in `uri` (null for Aufbau's), in the order given; null if not those.
+   * Of the completions last shared out at `position` in `uri`, in the
+   * order given: whose each item was (null for Aufbau's), and the items as
+   * the client has them (to resolve); null if not those.
    */
   completionSources(
     uri: string,
     position: lsp.Position,
-  ): (string | null)[] | null {
+  ): { sources: (string | null)[]; items: lsp.CompletionItem[] } | null {
     const last = this.lastCompletion;
     return last &&
       last.uri === uri &&
       last.position.line === position.line &&
       last.position.character === position.character
-      ? last.sources
+      ? { sources: last.sources, items: last.items }
       : null;
   }
 
   // ------------------------------------------------------------- sharing out
+
+  /**
+   * Names across the files (`workspace/symbol`), about no one file: every
+   * server that offers it, their answers joined.
+   */
+  private symbols(value: Message, message: string): void {
+    const asked: Asked[] = [
+      ...(this.aufbau?.workspaceSymbolProvider ? [null] : []),
+      ...this.options
+        .plugins()
+        .filter((p) => p.capabilities()?.workspaceSymbolProvider),
+    ];
+    const id = value.id as number | string;
+    if (!asked.length) {
+      this.answer(id, { ok: true, result: [] });
+      return;
+    }
+    if (asked.length === 1 && asked[0] === null) {
+      this.server.send(message);
+      return;
+    }
+    void this.share("all", value, message, "", asked).then(
+      (answer) => this.answer(id, answer),
+      (error) =>
+        this.answer(id, {
+          ok: false,
+          error: { code: -32603, message: String(error) },
+        }),
+    );
+  }
 
   /** Who's asked about `uri`, the owner first. */
   private askedFor(uri: string, value: Message): Asked[] {
@@ -452,6 +536,10 @@ export class LanguageProxy implements Transport {
         return mergeHovers(results.map((r) => r.result as lsp.Hover));
       case "textDocument/references":
         return joinLocations(results.map((r) => r.result));
+      case "workspace/symbol":
+        return results.flatMap(({ result }) =>
+          Array.isArray(result) ? result : [],
+        );
       case "textDocument/codeAction":
         // A plugin's suggestions say whose they are; only those that
         // edit are taken (a command's effect can't be previewed).
@@ -507,7 +595,7 @@ export class LanguageProxy implements Transport {
       context?.triggerKind === 2 ? (context.triggerCharacter ?? "") : null;
     const answers = await gather(
       asked,
-      asked.map(async (one): Promise<SourcedCompletions | null> => {
+      asked.map(async (one): Promise<SourcedCompletions<Asked> | null> => {
         const capabilities = one === null ? this.aufbau : one.capabilities();
         let sent = params;
         if (trigger !== null) {
@@ -530,6 +618,7 @@ export class LanguageProxy implements Transport {
           ? {
               source: one === null ? null : one.name,
               result: answer.result as SourcedCompletions["result"],
+              by: one,
             }
           : null;
       }),
@@ -542,12 +631,81 @@ export class LanguageProxy implements Transport {
       doc && params.position.line < doc.lines
         ? doc.line(params.position.line + 1).text
         : "";
-    const { result, sources } = mergeCompletions(
+    const { result, sources, origins } = mergeCompletions(
       answers.filter((a) => a != null),
       params.position,
       line,
     );
-    this.lastCompletion = { uri, position: params.position, sources };
-    return { ok: true, result };
+    const serial = ++this.completions;
+    const tagged = result && {
+      ...result,
+      items: result.items.map((item, i) => ({
+        ...item,
+        data: { viennaCompletion: [serial, i] },
+      })),
+    };
+    this.lastCompletion = {
+      serial,
+      uri,
+      position: params.position,
+      sources,
+      items: tagged?.items ?? [],
+      origins,
+    };
+    return { ok: true, result: tagged };
+  }
+
+  /**
+   * An item resolved by the server that gave it, as it gave it; what that
+   * adds, in the client's. An item not shared out (Aufbau's, passed on as
+   * it was) is Aufbau's to resolve, if it does; one whose server doesn't,
+   * or that's no longer known, comes back as it is.
+   */
+  private async resolveCompletion(
+    value: Message,
+    message: string,
+  ): Promise<void> {
+    const id = value.id as number | string;
+    const item = value.params as unknown as lsp.CompletionItem;
+    const tag = (item?.data as { viennaCompletion?: unknown } | undefined)
+      ?.viennaCompletion;
+    if (!Array.isArray(tag)) {
+      if (this.aufbau?.completionProvider?.resolveProvider)
+        this.server.send(message);
+      else this.answer(id, { ok: true, result: item });
+      return;
+    }
+    const [serial, index] = tag as [number, number];
+    const last = this.lastCompletion;
+    const origin = last?.serial === serial ? last.origins[index] : undefined;
+    const by = origin?.by;
+    const offers =
+      origin &&
+      by !== undefined &&
+      (by === null ? this.aufbau : by.capabilities())?.completionProvider
+        ?.resolveProvider;
+    if (!origin || by === undefined || !offers) {
+      this.answer(id, { ok: true, result: item });
+      return;
+    }
+    const answer = await this.ask(
+      by,
+      value,
+      JSON.stringify({ ...value, params: origin.item }),
+      origin.item,
+    );
+    const resolved = answer.ok
+      ? (answer.result as lsp.CompletionItem | null)
+      : null;
+    this.answer(id, {
+      ok: true,
+      result: {
+        ...item,
+        ...(resolved?.documentation
+          ? { documentation: resolved.documentation }
+          : {}),
+        ...(resolved?.detail ? { detail: resolved.detail } : {}),
+      },
+    });
   }
 }

@@ -9,6 +9,7 @@
 // Fitch text would lose what the text can't say.
 
 import type { FitchLine } from "./fitch";
+import { i18n } from "./i18n";
 
 export interface FitchSource {
   text: string;
@@ -23,10 +24,24 @@ export function fitchSource(lines: readonly FitchLine[]): FitchSource {
   const text = lines
     .map((line) => {
       if (line.problem && !readOnly)
-        readOnly = `Line ${line.number} doesn't read: ${line.problem}`;
+        readOnly = i18n.t(
+          "Line {number} doesn't read: {problem}",
+          { number: line.number, problem: line.problem },
+          {
+            comment:
+              "A step of a Fitch proof; problem: what's wrong with it.",
+          },
+        );
       const odd = line.refs.find((ref) => !STEP.test(ref));
       if (odd && !readOnly)
-        readOnly = `Line ${line.number} cites ${odd}, which a Fitch proof can't.`;
+        readOnly = i18n.t(
+          "Line {number} cites {reference}, which a Fitch proof can't.",
+          { number: line.number, reference: odd },
+          {
+            comment:
+              "A step of a Fitch proof; reference: what it cites, as written in the proof (#1).",
+          },
+        );
       const refs = line.refs.map((ref) => ref.replace("–", "-")).join(", ");
       const justification = [line.rule, refs].filter(Boolean).join(" ");
       return `${"    ".repeat(line.depth)}${line.formula} :${justification}`;
