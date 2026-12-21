@@ -2176,7 +2176,10 @@ export const scenarios: Scenario[] = [
           `${status}.includes(${JSON.stringify(said)}) && !!document.querySelector('${restart}')`,
           `"${said}", with Restart`,
         );
-        await page.click({ selector: restart });
+        // From the keyboard too: it keeps its focus as the status line is
+        // redrawn (a stopped plugin's problems go).
+        await page.eval(`document.querySelector('${restart}').focus()`);
+        await page.press("Enter");
         await page.waitFor(
           `!${status}.includes(${JSON.stringify(said)})`,
           "the news gone",

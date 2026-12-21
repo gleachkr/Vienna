@@ -244,8 +244,12 @@ function reconcile(parent: HTMLElement, parts: HTMLElement[]): void {
     if (kept.title !== part.title) kept.title = part.title;
     return kept;
   });
-  const same =
-    next.length === parent.children.length &&
-    next.every((el, i) => parent.children[i] === el);
-  if (!same) parent.replaceChildren(...next);
+  // Only what's gone taken out, and what's new (or out of place) put in:
+  // an element moved, even back where it was, loses its focus, and a
+  // click pressed on it before is lost.
+  for (const el of unused) el.remove();
+  next.forEach((el, i) => {
+    if (parent.children[i] !== el)
+      parent.insertBefore(el, parent.children[i] ?? null);
+  });
 }
