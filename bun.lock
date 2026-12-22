@@ -25,7 +25,7 @@
         "smol-toml": "1.9.1",
       },
       "devDependencies": {
-        "@aufbau/syntax": "0.0.7-canary.20261219T165924Z.38.gffad252a6cdf",
+        "@aufbau/syntax": "0.0.8",
         "@aufbau/vienna-plugin": "workspace:*",
         "@aufbau/vienna-project": "workspace:*",
         "@biomejs/biome": "2.5.2",
@@ -71,7 +71,7 @@
 
     "@aufbau/lsp": ["@aufbau/lsp@0.0.21-canary.20261217T223009Z.112.gbe4170c01f99", "", {}, "sha512-beh+j1HS3ZtT+BlB9SQkPX7RW0Hq6GH9gX8P5e6IXPH1YMLUEGUsxUuLRDGuLikbEZR6OeylosTy9Qi24otpRw=="],
 
-    "@aufbau/syntax": ["@aufbau/syntax@0.0.7-canary.20261219T165924Z.38.gffad252a6cdf", "", {}, "sha512-fwzbqiMnGq4w2oDWcHj8NAivFSsmGQYK8ZUEJ9SkMXvwEZvfLHlbXOtM8//SAuH1EN68k6Nx2NUTI2uGYsl8uA=="],
+    "@aufbau/syntax": ["@aufbau/syntax@0.0.8", "", {}, "sha512-Y+clY/1afCc6d3Sk97oihbiU6mA8kJf+SAjqWmRRxJUpynjvJ57+5ff6tDvXUXQq2kYiY1ax2VaHqJ1Egr/tHg=="],
 
     "@aufbau/verifier": ["@aufbau/verifier@0.0.21-canary.20261217T223009Z.112.gbe4170c01f99", "", {}, "sha512-Y8EIIiJ1hakaLaW/eBHOBrS2xw06c/MC74YsvxTVJ4pIrQHFbWwSB+Z+4DF6hf+RPH87oTK76QZs/5jmluphDg=="],
 

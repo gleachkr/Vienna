@@ -41,7 +41,7 @@
     "smol-toml": "1.9.1"
   },
   "devDependencies": {
-    "@aufbau/syntax": "0.0.7-canary.20261219T165924Z.38.gffad252a6cdf",
+    "@aufbau/syntax": "0.0.8",
     "@aufbau/vienna-plugin": "workspace:*",
     "@aufbau/vienna-project": "workspace:*",
     "@biomejs/biome": "2.5.2",

@@ -419,7 +419,7 @@ Apache License
    limitations under the License.
 `````
 
-## @aufbau/syntax 0.0.7-canary.20261219T165924Z.38.gffad252a6cdf
+## @aufbau/syntax 0.0.8
 
 Licence: Apache-2.0
 
