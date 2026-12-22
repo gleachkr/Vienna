@@ -171,6 +171,23 @@ export function splitTopLevel(text: string): string[] {
   return out.map((s) => s.trim()).filter(Boolean);
 }
 
+/**
+ * The rules a line applies: its own, and those of the applications in its
+ * references, however deep (`by a [b [c []], l1]`: a, b, c). A bare name
+ * in the references is a line's label, whatever else has that name.
+ */
+export function rulesOf(line: AufLine): string[] {
+  const rules = line.rule ? [line.rule] : [];
+  for (const ref of line.refs) {
+    if (!ref.includes("[") && !ref.includes("(")) continue;
+    for (const match of ref
+      .replace(/\$[^$]*\$/g, "$")
+      .matchAll(/([^\s()[\],#$]+)\s*[([]/g))
+      rules.push(match[1] as string);
+  }
+  return rules;
+}
+
 function readLine(line: AufLine, text: string): AufLine {
   const open = text.indexOf("$");
   const close = open < 0 ? -1 : text.indexOf("$", open + 1);

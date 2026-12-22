@@ -103,6 +103,33 @@ describe("the blueprint", () => {
     });
   });
 
+  test("reads citations however deep, and labels as labels", () => {
+    const proofs = `${topProofs}
+fourth
+------
+second: $ p $ by helper
+l2: $ p $ by mp [mp (a := $ first [x] $) [ax [], third
+  []], second]
+`;
+    const deep = new Map(texts).set(`${root}top.auf`, proofs);
+    const reports = allChecked();
+    const fourth = () =>
+      blueprint(deep, reports, root).nodes.find((n) => n.name === "fourth");
+    // Not `second`, a line here, nor `first`, in math.
+    expect(fourth()?.uses).toEqual(["top.auf#helper", "top.mm0#third"]);
+    expect(fourth()?.axioms).toEqual(["base.mm0#mp", "base.mm0#ax"]);
+    expect(fourth()?.complete).toBe(true);
+    // What's cited deep down counts for how far it's proved.
+    reports.set(`${root}top.auf`, {
+      blocks: {
+        third: { lines: { l2: { status: "error", message: "No." } } },
+      },
+      lines: [],
+    });
+    expect(fourth()?.status).toBe("proved");
+    expect(fourth()?.complete).toBe(false);
+  });
+
   test("says how far each has got", () => {
     let print = blueprint(texts, new Map(), root);
     expect(

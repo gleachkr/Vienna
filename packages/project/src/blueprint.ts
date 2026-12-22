@@ -17,7 +17,7 @@ import {
   parseStatements,
 } from "@aufbau/syntax";
 import type * as lsp from "vscode-languageserver-protocol";
-import { type AufBlock, aufBlocks } from "./auf";
+import { type AufBlock, aufBlocks, rulesOf } from "./auf";
 import { type BlockMarks, type Mark, markOf, marksOf } from "./marks";
 
 export type Status = "proved" | "open" | "failing" | "missing" | "unchecked";
@@ -638,9 +638,8 @@ export function blueprint(
       const uses = new Set<string>();
       const axioms = new Set<string>();
       for (const line of block.lines) {
-        const cited = [line.rule, ...line.refs.map(citedName)];
-        for (const name of cited) {
-          const meaning = name ? scope.get(name) : undefined;
+        for (const name of rulesOf(line)) {
+          const meaning = scope.get(name);
           if (meaning === undefined) continue;
           if (typeof meaning === "string") {
             if (meaning !== id) uses.add(meaning);
@@ -708,12 +707,6 @@ export function blueprint(
       ),
     ],
   };
-}
-
-/** The name a reference cites, if it cites one: `add_comm`, `foo(x := t)`. */
-function citedName(ref: string): string | null {
-  const match = /^([^\s([\]#,]+)/.exec(ref.trim());
-  return match?.[1] ?? null;
 }
 
 /** The node whose proof or statement is at `line` of `uri`, if any. */
