@@ -2,6 +2,7 @@
 // --with): the context each runs in, and steps many take.
 
 import { hashFor } from "../../src/route";
+import type { Host } from "./hosts";
 import type { Page } from "./page";
 
 export interface Context {
@@ -12,6 +13,8 @@ export interface Context {
   control: { apiRequests: number; refuseApi: boolean; truncate: boolean };
   /** The git repository behind git.example.org/fixture/commit.git. */
   commitRepo: string;
+  /** The hosts fixture/network's plugin tries: one it declares, one not. */
+  hosts: { declared: Host; undeclared: Host };
 }
 
 export interface Scenario {

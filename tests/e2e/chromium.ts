@@ -91,6 +91,8 @@ export class Chromium implements Browser {
         "--no-first-run",
         "--no-default-browser-check",
         "--hide-scrollbars",
+        // hosts.ts has a certificate of its own.
+        "--ignore-certificate-errors",
         "--window-size=1200,800",
         // GitHub's runner has a bare Chromium build without its sandbox
         // helper, and Ubuntu doesn't let it sandbox itself otherwise.

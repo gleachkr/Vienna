@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
+    <!-- Vienna's own frames are srcdoc, which this allows: a plugin's view
+         can't send its frame to another site, by its address or a link. -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'none'">
     <title>Vienna</title>
     <script type="module" src="./src/main.ts"></script>
   </head>

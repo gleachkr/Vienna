@@ -1951,6 +1951,65 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    // A plugin reaches the hosts its plugin.json declares, and no others,
+    // whatever way it tries (tests/fixtures/network), from its worker or
+    // its view: by what the hosts were asked, not by what it says.
+    name: "plugin-network",
+    async run(context) {
+      const { page, hosts } = context;
+      const { declared, undeclared } = hosts;
+      declared.asked.clear();
+      undeclared.asked.clear();
+      await open(context, "eq.auf", "fixture/network");
+      await allowPlugins(page, [declared.name, "by WebRTC"]);
+      await showView(page, "Show Network");
+      const said = async () => (await page.frameText("#said")) === "Tried.";
+      for (const start = Date.now(); !(await said()); ) {
+        if (Date.now() - start > 30_000)
+          throw new Error("The plugin never finished trying");
+        await Bun.sleep(100);
+      }
+      // The ways its `network` opens, all of them.
+      const reaching = [
+        "fetch",
+        "fetch-opaque",
+        "xhr",
+        "events",
+        "inner-fetch",
+      ]
+        .map((way) => `/worker/${way}`)
+        .concat("/worker/redirect", "/view/fetch", "/view/beacon");
+      const missed = reaching.filter((path) => !declared.asked.has(path));
+      expect(!missed.length, `the declared host reached: not by ${missed}`);
+      // Its view sent to the other host's page: from its place in
+      // Vienna's, then from a window of its own (the declared host hears of
+      // it just before).
+      const left = async (path: string) => {
+        for (const start = Date.now(); !declared.asked.has(path); ) {
+          if (Date.now() - start > 15_000)
+            throw new Error(`The view never tried ${path}`);
+          await Bun.sleep(100);
+        }
+        await Bun.sleep(1000);
+      };
+      await page.clickInFrame(".plugin-panel-frame", "#leave");
+      await left("/view/leave");
+      await page.click({
+        selector: '#plugin-view [data-action="detach-view"]',
+      });
+      await left("/view/leave-detached");
+      expect(
+        !undeclared.asked.size,
+        `the undeclared host was reached: ${[...undeclared.asked].join(", ")}`,
+      );
+      // Firefox says what it blocked, as an error of the page's: expected.
+      const others = page.errors.filter(
+        (error) => !(error.includes("frame-src") && error.includes("/leave")),
+      );
+      page.errors.splice(0, page.errors.length, ...others);
+    },
+  },
+  {
     // What Vienna gives plugins that its own don't use, by a plugin made
     // to use each (tests/fixtures/kit): a file type's language features,
     // one registered once it runs; a view, given the listing, a binary
@@ -2261,7 +2320,8 @@ export const scenarios: Scenario[] = [
         "/plugins/citations/",
         "May change your files directly",
         "Sees *.auf in this repository.",
-        "No network access.",
+        "Asks for no network access.",
+        "could still reach other sites, by WebRTC",
       ])
         expect(
           said.includes(part),

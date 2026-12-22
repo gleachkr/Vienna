@@ -24,6 +24,7 @@ import { startServer } from "../../scripts/server";
 import { Chromium, chromiumBinary } from "./chromium";
 import { Firefox, firefoxBinary } from "./firefox";
 import type { Suite } from "./helpers";
+import { type Host, startHosts } from "./hosts";
 import type { Browser } from "./page";
 import { makeTemp, sweepProfiles } from "./profiles";
 import { type Context, scenarios } from "./scenarios";
@@ -214,6 +215,20 @@ await Bun.write(
   resolve(kitRepo, "notes/huge.bin"),
   new Uint8Array(26 * 2 ** 20),
 );
+// And one whose own plugin tries to reach two hosts (hosts.ts), one it
+// declares and one it doesn't.
+const networkRepo = resolve(temp, "network");
+await cp(resolve(import.meta.dir, "../fixtures/network"), networkRepo, {
+  recursive: true,
+});
+const [declared, undeclared] = startHosts(temp, 2) as [Host, Host];
+const networkPlugin = Bun.file(resolve(networkRepo, "plugin/plugin.json"));
+await networkPlugin.write(
+  JSON.stringify({
+    ...(await networkPlugin.json()),
+    network: [declared.name],
+  }),
+);
 // Another repository's fixtures.
 const suiteRepos = suite ? await suite.repositories(temp) : {};
 const resetCommits = async () => {
@@ -248,6 +263,7 @@ const server = await startServer({
       `fixture/wasm=${wasmRepo}`,
       `fixture/types=${typesRepo}`,
       `fixture/kit=${kitRepo}`,
+      `fixture/network=${networkRepo}`,
       ...Object.entries(suiteRepos).map(
         ([name, dir]) => `fixture/${name}=${dir}`,
       ),
@@ -294,6 +310,10 @@ await Bun.write(
   `[plugins.kit]\nurl = "${forge("fixture/kit/main/plugin/")}"\nsettings = { greeting = "Hello from vienna.toml" }\n`,
 );
 await Bun.write(
+  resolve(networkRepo, "vienna.toml"),
+  `[plugins.network]\nurl = "${forge("fixture/network/main/plugin/")}"\nsettings = { declared = "${declared.url}", undeclared = "${undeclared.url}" }\n`,
+);
+await Bun.write(
   resolve(blueprintRepo, "vienna.toml"),
   `[plugins.blueprint]\nurl = "${new URL("plugins/blueprint/", base).href}"\n`,
 );
@@ -332,6 +352,7 @@ for (const name of names) {
       control,
       browser: name,
       commitRepo,
+      hosts: { declared, undeclared },
     };
     const started = performance.now();
     try {
@@ -359,6 +380,8 @@ for (const name of names) {
 }
 
 server.stop(true);
+declared.stop();
+undeclared.stop();
 await rm(temp, { recursive: true, force: true });
 console.log(
   `\n${runs - failures} passed, ${failures} failed. Screenshots in ${outDir}`,

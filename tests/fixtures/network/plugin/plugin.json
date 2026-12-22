@@ -1,0 +1,14 @@
+{
+  "api": 1,
+  "name": "Network",
+  "version": "0.1.0",
+  "main": "worker.js",
+  "network": [],
+  "views": [{ "id": "network", "title": "Network", "main": "view.js" }],
+  "configuration": {
+    "properties": {
+      "declared": { "type": "string" },
+      "undeclared": { "type": "string" }
+    }
+  }
+}

@@ -113,16 +113,25 @@ export class PluginDialog {
           : i18n.t("Sees {files} in this repository.", {
               files: descriptor.files.join(", "),
             });
+      // What it draws runs in a page, which has WebRTC: no content policy
+      // holds that to its hosts. (Its worker has none.)
+      const draws = descriptor.panels.length + descriptor.views.length > 0;
       const reaches = document.createElement("span");
       reaches.className = "plugin-detail";
       reaches.textContent = !descriptor.network.length
-        ? i18n.t(
-            "No network access.",
-            {},
-            {
-              comment: "A plugin has no network access.",
-            },
-          )
+        ? draws
+          ? i18n.t(
+              "Asks for no network access.",
+              {},
+              { comment: "A plugin asks for no network access." },
+            )
+          : i18n.t(
+              "No network access.",
+              {},
+              {
+                comment: "A plugin has no network access.",
+              },
+            )
         : descriptor.network.includes("*")
           ? i18n.t(
               "May reach any site, and so could tell when, and from where, this repository is opened.",
@@ -134,6 +143,18 @@ export class PluginDialog {
               { sites: descriptor.network.join(", ") },
             );
       item.append(name, from, sees, reaches);
+      if (draws && !descriptor.network.includes("*")) {
+        const beyond = document.createElement("span");
+        beyond.className = "plugin-detail";
+        beyond.textContent = i18n.t(
+          "What it shows could still reach other sites, by WebRTC, which Vienna can't block.",
+          {},
+          {
+            comment: "“It” is a plugin; what it shows: its panels and views.",
+          },
+        );
+        item.append(beyond);
+      }
       if (descriptor.resources.length) {
         const downloads = document.createElement("span");
         downloads.className = "plugin-detail";

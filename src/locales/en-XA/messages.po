@@ -620,6 +620,11 @@ msgstr ""
 msgid "Asking whether you can commit here…"
 msgstr ""
 
+#. A plugin asks for no network access.
+#: src/ui/plugin-dialog.ts
+msgid "Asks for no network access."
+msgstr ""
+
 #. Button: puts a detached panel back in Vienna's window.
 #: src/ui/detached.ts
 msgid "Back into Vienna"
@@ -1842,6 +1847,11 @@ msgstr ""
 
 #: src/settings.ts
 msgid "Vienna's language"
+msgstr ""
+
+#. “It” is a plugin; what it shows: its panels and views.
+#: src/ui/plugin-dialog.ts
+msgid "What it shows could still reach other sites, by WebRTC, which Vienna can't block."
 msgstr ""
 
 #. Search panel option: match whole words only.

@@ -123,7 +123,10 @@ export class Firefox implements Browser {
       ws.addEventListener("error", reject, { once: true });
     });
     const connection = new Connection(ws);
-    await connection.send("session.new", { capabilities: {} });
+    await connection.send("session.new", {
+      // hosts.ts has a certificate of its own.
+      capabilities: { alwaysMatch: { acceptInsecureCerts: true } },
+    });
     await connection.send("session.subscribe", {
       events: ["log.entryAdded"],
     });

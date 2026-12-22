@@ -28,7 +28,8 @@ Vienna fetches `plugin.json` there (or the URL itself, if it names a
   view.** Each must be one file with no `import` and no `import.meta`,
   because it starts from a blob: URL inside an opaque-origin sandbox. It
   can't fetch its own files, and it can reach only the hosts that
-  `network` lists.
+  `network` lists (over HTTPS; not by WebSocket). A panel or view has
+  WebRTC, which Vienna can't hold to that list, and says so when it asks.
 - **Resources**, each pinned in `plugin.json` by SHA-256 (and, please,
   size). Vienna fetches them once, checks them, keeps them in the
   browser, and hands them over as `vienna.resource(url)`. They are for
