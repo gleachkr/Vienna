@@ -9,7 +9,11 @@
     "./auf": "./src/auf.ts",
     "./marks": "./src/marks.ts",
     "./theory": "./src/theory.ts",
-    "./blueprint": "./src/blueprint.ts"
+    "./blueprint": "./src/blueprint.ts",
+    "./steps": "./src/steps.ts",
+    "./display": "./src/display.ts",
+    "./cited": "./src/cited.ts",
+    "./links": "./src/links.ts"
   },
   "peerDependencies": {
     "@aufbau/syntax": "*"
