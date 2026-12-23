@@ -2270,9 +2270,20 @@ export const scenarios: Scenario[] = [
       );
       await page.type("Export Kit notes");
       await page.press("Enter");
+      // It's slow, and says how it goes; gone once it's done.
+      const exporting = (what: string) =>
+        `document.querySelector('#status').textContent.includes('${what}')`;
+      await page.waitFor(
+        exporting("Kit: Exporting notes… 50%"),
+        "how the export goes",
+      );
       await page.waitFor(
         "window.__saved?.name === 'kit-notes.txt' && window.__saved.text.includes('def hello') && window.__saved.text.includes('def part')",
         "kit-notes.txt, downloaded",
+      );
+      await page.waitFor(
+        `!${exporting("Exporting")}`,
+        "the export's progress gone",
       );
 
       // What it keeps in this browser, in the settings: and cleared.

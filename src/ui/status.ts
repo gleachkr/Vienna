@@ -20,7 +20,7 @@ export interface StatusState {
   /** Loading the repository, before anything can be checked. */
   loading: Progress | null;
   server: "starting" | "ready" | "failed" | "stopped";
-  /** The kernel, or a long check, or files being opened: the first shown. */
+  /** The kernel, a plugin's command, a long check, or files being opened: the first shown. */
   work: Progress | null;
   /** Edits not yet checked. */
   checking: boolean;

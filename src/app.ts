@@ -452,6 +452,7 @@ export class App {
       ask: (plugins) => this.pluginDialogFor().ask(plugins),
       say: (message) => this.say(message),
       onFailures: () => this.renderStatus(),
+      onWork: () => this.queueRepaint(),
       readFile: (path) => this.readFile(path),
       listFiles: () => this.listFiles(),
       saveFile: (name, bytes, type) => saveDownload(name, bytes, type),
@@ -2858,6 +2859,7 @@ export class App {
       server: this.serverState,
       work:
         this.kernelWork ??
+        this.plugins?.work() ??
         this.checkProgress ??
         (this.awaiting.size
           ? {

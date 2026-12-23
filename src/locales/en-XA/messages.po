@@ -495,6 +495,7 @@ msgstr ""
 #. A plugin's (or its panel's) name, then what it says or what went wrong.
 #. A plugin's (or its panel's) name, then what it says or what went wrong.
 #. A plugin's (or its panel's) name, then what it says or what went wrong.
+#. A plugin's (or its panel's) name, then what it says or what went wrong.
 #: src/plugins/host.ts
 msgid "{title}: {message}"
 msgstr ""

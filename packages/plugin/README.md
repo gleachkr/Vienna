@@ -61,6 +61,20 @@ rest is under `vienna/` (`src/protocol.ts`):
   WebAssembly crashed, say), for Vienna to offer to restart it, as it
   does a worker that stops on an error.
 
+A command that may take a while can say so. `workspace/executeCommand`
+comes with LSP's `workDoneToken`; send `$/progress` with that token and
+the status line shows it, after the plugin's name:
+
+```ts
+send({ method: "$/progress", params: { token, value: {
+  kind: "begin", title: "Exporting PDF…" } } });
+```
+
+A `report` changes its `message` or `percentage`; a `begin` with a
+percentage fills the meter as it goes. It's gone at `end`, or when the
+command is answered. A command has ten minutes. Vienna makes no tokens
+but these (no `window/workDoneProgress/create`).
+
 `initialize` carries LSP's `locale`: the person's language (`en`, `de`,
 or the `en-XA` pseudolocale), for a plugin with translations of its own.
 A frame's `vienna.layout` says whether it's beside the editor (`split`)

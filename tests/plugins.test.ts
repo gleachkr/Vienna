@@ -575,6 +575,105 @@ describe("a plugin's edits", () => {
   });
 });
 
+describe("a command's progress", () => {
+  const setUp = () => {
+    let told = 0;
+    const sent: Array<{ id: string; params: { workDoneToken: string } }> = [];
+    const host = new PluginHost("r", {
+      project: () => [],
+      rootUri: "file:///r/",
+      onDiagnostics() {},
+      onStopped() {},
+      ask: async () => true,
+      say() {},
+      onWork: () => told++,
+      caret: () => null,
+      showDocument: () => false,
+      onPanelClosed() {},
+      onViewClosed() {},
+      leaveView() {},
+      viewLayout: () => ({ split: false }),
+      checkEverything() {},
+      applyEdits() {},
+    });
+    const running = {
+      loaded: { descriptor: { title: "T" } },
+      commands: new Map<string, { settle(answer: object): void }>(),
+      client: { initializing: Promise.resolve() },
+      sandbox: { send: (message: string) => sent.push(JSON.parse(message)) },
+    };
+    const inner = host as unknown as {
+      running: unknown[];
+      execute(r: unknown, command: string): Promise<void>;
+      progressed(r: unknown, params: unknown): void;
+    };
+    inner.running = [running];
+    return {
+      host,
+      told: () => told,
+      /** Run a command: its token, and its answer. */
+      run: async () => {
+        const done = inner.execute(running, "Export");
+        await Promise.resolve();
+        const { id, params } = sent.at(-1) as (typeof sent)[number];
+        return {
+          token: params.workDoneToken,
+          answer: async (answer: object) => {
+            running.commands.get(id)?.settle(answer);
+            await done;
+          },
+        };
+      },
+      say: (token: unknown, value: unknown) =>
+        inner.progressed(running, { token, value }),
+    };
+  };
+
+  test("is said as the plugin tells it, what a report leaves out kept", async () => {
+    const { host, run, say } = setUp();
+    const { token } = await run();
+    expect(host.work()).toBeNull();
+    say(token, { kind: "begin", title: "Exporting…" });
+    expect(host.work()).toEqual({ label: "T: Exporting…" });
+    say(token, { kind: "report", message: "page 3", percentage: 120 });
+    say(token, { kind: "report", percentage: 41.6 });
+    expect(host.work()).toEqual({
+      label: "T: Exporting… page 3",
+      done: 42,
+      total: 100,
+      percent: true,
+    });
+    say(token, { kind: "end" });
+    expect(host.work()).toBeNull();
+  });
+
+  test("goes when the command is answered, even with an error", async () => {
+    const { host, told, run, say } = setUp();
+    for (const answer of [{ result: null }, { error: new Error("no") }]) {
+      const { token, answer: settle } = await run();
+      say(token, { kind: "begin", title: "Exporting…" });
+      const before = told();
+      await settle(answer).catch(() => {});
+      expect(host.work()).toBeNull();
+      expect(told()).toBe(before + 1);
+      // Too late.
+      say(token, { kind: "begin", title: "Exporting…" });
+      expect(host.work()).toBeNull();
+    }
+  });
+
+  test("is only for a command under way, and never thrown over", async () => {
+    const { host, told, run, say } = setUp();
+    say("mine", { kind: "begin", title: "Watching you" });
+    const { token } = await run();
+    say(token, null);
+    say(token, { kind: "report", message: "not begun" });
+    say(token, { kind: "other" });
+    expect(host.work()).toBeNull();
+    expect(told()).toBe(0);
+  });
+});
+
 describe("a plugin's files, read and saved", () => {
   const setUp = (files: string[]) => {
     const saved: Array<[string, string, string]> = [];
@@ -604,7 +703,7 @@ describe("a plugin's files, read and saved", () => {
     });
     const running = {
       loaded: { descriptor: { title: "T", files } },
-      commands: new Map<string, () => void>(),
+      commands: new Map<string, { settle(): void; progress: unknown }>(),
     };
     const inner = host as unknown as {
       saveFile(r: unknown, p: unknown): { result?: unknown; error?: unknown };
@@ -631,7 +730,7 @@ describe("a plugin's files, read and saved", () => {
     expect(save(params).error).toMatchObject({
       message: "A plugin saves a file only for a command you ran.",
     });
-    running.commands.set("command-1", () => {});
+    running.commands.set("command-1", { settle() {}, progress: null });
     expect(save(params).result).toEqual({ saved: true });
     // A file's name, never a path.
     expect(saved).toEqual([["main.pdf", "%PDF-1.7", "application/pdf"]]);

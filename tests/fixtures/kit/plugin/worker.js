@@ -264,7 +264,13 @@ async function answer(method, params) {
       }
       // Slow, as compiling a document to export is: slower than the few
       // seconds Vienna gives a hover.
-      await new Promise((resolve) => setTimeout(resolve, 3500));
+      // It says how it goes, and leaves the end to the answer.
+      const progress = (value) =>
+        notify("$/progress", { token: params.workDoneToken, value });
+      progress({ kind: "begin", title: "Exporting notes…", percentage: 0 });
+      await new Promise((resolve) => setTimeout(resolve, 1750));
+      progress({ kind: "report", percentage: 50 });
+      await new Promise((resolve) => setTimeout(resolve, 1750));
       const text = [...texts.keys()]
         .sort()
         .map((u) => texts.get(u))

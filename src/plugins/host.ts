@@ -26,6 +26,7 @@ import {
   putCached,
 } from "../store";
 import { megabytes, messageOf } from "../text";
+import type { Progress } from "../ui/status";
 import {
   type ConfigSpec,
   choicesFor,
@@ -110,14 +111,18 @@ interface Running {
    * Commands the person ran, not yet answered, by request id: while any,
    * it may save.
    */
-  commands: Map<
-    string,
-    (answer: { result?: unknown; error?: unknown }) => void
-  >;
+  commands: Map<string, RunningCommand>;
   /** The features it registered since it started, by registration id. */
   registered: Registered;
   /** It, as a server behind the editor's (lsp/proxy.ts). */
   backend: Backend;
+}
+
+/** A command the person ran, till the plugin answers it. */
+interface RunningCommand {
+  settle(answer: { result?: unknown; error?: unknown }): void;
+  /** How it goes, as the plugin tells (`$/progress`): null if it doesn't. */
+  progress: lsp.WorkDoneProgressBegin | null;
 }
 
 /** Where a plugin draws: the panel beside the editor, or a view for it. */
@@ -175,6 +180,8 @@ export interface PluginHostOptions {
    * changed: offer to restart them.
    */
   onFailures?(): void;
+  /** What a command says of how it goes (`work`) changed. */
+  onWork?(): void;
   /** Where the caret is, for a panel that follows it. */
   caret(): { uri: string; position: lsp.Position } | null;
   /**
@@ -459,6 +466,11 @@ export class PluginHost {
           );
           return true;
         },
+        // How a command goes, by the token sent with it.
+        "$/progress": (_client, params) => {
+          if (running) this.progressed(running, params);
+          return true;
+        },
         // Running, but broken (its WebAssembly crashed, say): Vienna
         // offers to restart it.
         "vienna/failed": (_client, params) => {
@@ -623,7 +635,7 @@ export class PluginHost {
         return;
       }
       if (value.method === undefined && typeof value.id === "string") {
-        running.commands.get(value.id)?.(value);
+        running.commands.get(value.id)?.settle(value);
         return;
       }
       if (value.id === undefined || typeof value.method !== "string") {
@@ -1340,9 +1352,10 @@ export class PluginHost {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await new Promise<void>((resolve, reject) => {
-        running.commands.set(id, ({ error }) =>
-          error ? reject(error) : resolve(),
-        );
+        running.commands.set(id, {
+          settle: ({ error }) => (error ? reject(error) : resolve()),
+          progress: null,
+        });
         timer = setTimeout(
           () => reject(new Error("Request timed out")),
           COMMAND_TIMEOUT_MS,
@@ -1352,14 +1365,75 @@ export class PluginHost {
             jsonrpc: "2.0",
             id,
             method: "workspace/executeCommand",
-            params: { command, arguments: [] },
+            params: { command, arguments: [], workDoneToken: id },
           }),
         );
       });
     } finally {
       clearTimeout(timer);
+      // Its progress goes with it, ended or not.
+      const said = running.commands.get(id)?.progress;
       running.commands.delete(id);
+      if (said) this.options.onWork?.();
     }
+  }
+
+  /**
+   * `$/progress { token, value }`: how a command goes, LSP's way, the token
+   * the command's `workDoneToken`. One that's answered has none.
+   */
+  private progressed(running: Running, params: unknown): void {
+    const { token, value } = (params ?? {}) as {
+      token?: unknown;
+      value?: Partial<
+        | lsp.WorkDoneProgressBegin
+        | lsp.WorkDoneProgressReport
+        | lsp.WorkDoneProgressEnd
+      > | null;
+    };
+    const command = running.commands.get(String(token));
+    if (!command || !value) return;
+    if (value.kind === "begin")
+      command.progress = {
+        kind: "begin",
+        title: String(value.title ?? ""),
+        ...told(value),
+      };
+    // What a report leaves out stays as it was.
+    else if (value.kind === "report" && command.progress)
+      command.progress = { ...command.progress, ...told(value) };
+    else if (value.kind === "end") command.progress = null;
+    else return;
+    this.options.onWork?.();
+  }
+
+  /** How the command last run, of those that say, goes. */
+  work(): Progress | null {
+    const last = this.running
+      .flatMap((running) =>
+        [...running.commands.values()].map(({ progress }) => ({
+          plugin: running.loaded.descriptor.title,
+          progress,
+        })),
+      )
+      .filter(({ progress }) => progress)
+      .at(-1);
+    if (!last?.progress) return null;
+    const { title, message, percentage } = last.progress;
+    const label = i18n.t(
+      "{title}: {message}",
+      {
+        title: last.plugin,
+        message: [title, message].filter(Boolean).join(" "),
+      },
+      {
+        comment:
+          "A plugin's (or its panel's) name, then what it says or what went wrong.",
+      },
+    );
+    return percentage === undefined
+      ? { label }
+      : { label, done: percentage, total: 100, percent: true };
   }
 
   private halt(running: Running): void {
@@ -1368,7 +1442,7 @@ export class PluginHost {
       this.closeFrame(open, true);
     this.running = this.running.filter((r) => r !== running);
     // Its commands end with it: that it stopped is said already.
-    for (const settle of [...running.commands.values()]) settle({});
+    for (const command of [...running.commands.values()]) command.settle({});
     const { client, sandbox } = running;
     if (client.connected) {
       client.request("shutdown", null).then(
@@ -1525,6 +1599,21 @@ function listsOf(from: object, into: Record<string, unknown>): void {
         listsOf(value, inner as Record<string, unknown>);
     }
   }
+}
+
+/** What a plugin's progress gives of a message and a percentage. */
+function told(value: { message?: unknown; percentage?: unknown }): {
+  message?: string;
+  percentage?: number;
+} {
+  const { message, percentage } = value;
+  return {
+    ...(typeof message === "string" && { message }),
+    ...(typeof percentage === "number" &&
+      Number.isFinite(percentage) && {
+        percentage: Math.round(Math.min(100, Math.max(0, percentage))),
+      }),
+  };
 }
 
 /**
