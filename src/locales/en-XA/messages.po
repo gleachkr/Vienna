@@ -424,6 +424,11 @@ msgstr ""
 msgid "{path} isn't in this listing."
 msgstr ""
 
+#. Where a plugin comes from: a folder.
+#: src/ui/plugin-dialog.ts
+msgid "{path}, in this repository"
+msgstr ""
+
 #: src/forge/commit.ts
 msgid "{ref} isn't a branch (it's a tag or a commit), and only a branch can take a commit."
 msgstr ""
@@ -503,6 +508,10 @@ msgstr ""
 #: src/plugins/host.ts
 #: src/plugins/resources.ts
 msgid "{url} answered {status}."
+msgstr ""
+
+#: src/plugins/repository.ts
+msgid "{url} isn't in this repository."
 msgstr ""
 
 #: src/plugins/resources.ts
@@ -1117,6 +1126,11 @@ msgstr ""
 msgid "May keep files in this browser between visits, shared by every repository using it."
 msgstr ""
 
+#. A plugin may keep files.
+#: src/ui/plugin-dialog.ts
+msgid "May keep files in this browser between visits."
+msgstr ""
+
 #: src/ui/plugin-dialog.ts
 msgid "May reach {sites}, and so could tell when, and from where, this repository is opened."
 msgstr ""
@@ -1327,7 +1341,7 @@ msgid "Password or token"
 msgstr ""
 
 #: src/plugins/manifest.ts
-msgid "Plugin \"{name}\" has no {field}."
+msgid "Plugin \"{name}\" has no {url} or {path}."
 msgstr ""
 
 #: src/plugins/manifest.ts
@@ -1335,11 +1349,11 @@ msgid "Plugin \"{name}\" isn't a table."
 msgstr ""
 
 #: src/plugins/manifest.ts
-msgid "Plugin \"{name}\": \"{url}\" isn't a URL."
+msgid "Plugin \"{name}\": \"{path}\" isn't a folder inside the project."
 msgstr ""
 
 #: src/plugins/manifest.ts
-msgid "Plugin \"{name}\": plugins from the repository itself ({path}) aren't supported yet; name it by {url}."
+msgid "Plugin \"{name}\": \"{url}\" isn't a URL."
 msgstr ""
 
 #: src/plugins/manifest.ts
@@ -1744,6 +1758,10 @@ msgstr ""
 
 #: src/editor/close-goals.ts
 msgid "The open goal isn't in reach."
+msgstr ""
+
+#: src/app.ts
+msgid "the repository has no {path}"
 msgstr ""
 
 #. The colour theme setting.

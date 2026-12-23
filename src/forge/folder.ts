@@ -15,7 +15,13 @@ import { type FolderRecord, getFolder, putFolder } from "../store";
 import { ForgeError } from "./http";
 import type { RepoSnapshot, TreeFile } from "./readers";
 import type { Source } from "./source";
-import { isListed, isProofFile, MANIFEST, withManifest } from "./spec";
+import {
+  isListed,
+  isPluginFile,
+  isProofFile,
+  MANIFEST,
+  withManifest,
+} from "./spec";
 
 /** Folders that never hold a project's own proofs. */
 const SKIP = new Set([
@@ -99,20 +105,29 @@ function copyFromInput(): Promise<string | null> {
 
 /** Beyond proof files, the most a copy keeps of one file. */
 const COPY_LIMIT = 1_000_000;
+/** The same, for a file of a plugin of its own. */
+const PLUGIN_COPY_LIMIT = 25 * 2 ** 20;
 
 /**
  * Copy a folder's file list (webkitRelativePath): its proof files and
  * manifest, and its other text files up to COPY_LIMIT, which a plugin may
- * declare a type for. There's no going back to the folder for them later.
+ * declare a type for; and its own plugins' files, as bytes. There's no
+ * going back to the folder for them later.
  */
 export async function copyFiles(list: File[]): Promise<string | null> {
   if (!list.length) return null;
   const name = list[0]?.webkitRelativePath.split("/")[0] || "folder";
-  const files: Array<{ path: string; text: string }> = [];
+  const files: NonNullable<FolderRecord["files"]> = [];
   const utf8 = new TextDecoder("utf-8", { fatal: true });
   for (const file of list) {
     const parts = file.webkitRelativePath.split("/").slice(1);
     const path = parts.join("/");
+    if (isPluginFile(path)) {
+      if (file.size > PLUGIN_COPY_LIMIT) continue;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      files.push({ path, text: "", bytes });
+      continue;
+    }
     if (!isListed(path) || parts.slice(0, -1).some(skipped)) continue;
     if (isProofFile(path) || parts.at(-1) === MANIFEST) {
       files.push({ path, text: await file.text() });
@@ -304,6 +319,10 @@ export async function folderSource(id: string): Promise<Source> {
 function sourceOf(record: FolderRecord): Source {
   const handle = record.handle as DirectoryHandle | undefined;
   let texts = new Map<string, string>();
+  /** A copy's plugins' files. */
+  const copied = new Map(
+    (record.files ?? []).flatMap((f) => (f.bytes ? [[f.path, f.bytes]] : [])),
+  );
   const source: Source = {
     key: folderText(record.id),
     title: record.name,
@@ -352,7 +371,7 @@ function sourceOf(record: FolderRecord): Source {
           );
       } else {
         for (const file of record.files ?? [])
-          texts.set(file.path, file.text);
+          if (!file.bytes) texts.set(file.path, file.text);
       }
       const listed: TreeFile[] = [];
       for (const [path, text] of texts) {
@@ -369,6 +388,8 @@ function sourceOf(record: FolderRecord): Source {
         commit: "",
         files,
         others,
+        // A folder's are read from it by their paths, unlisted.
+        plugins: [...copied.keys()].map((path) => ({ path, sha: "" })),
         truncated: false,
         fetchedAt: record.copiedAt ?? Date.now(),
         ...(manifest ? { manifest } : {}),
@@ -387,12 +408,12 @@ function sourceOf(record: FolderRecord): Source {
       return text;
     },
     async readBytes(_snapshot, file) {
-      // Without the folder itself (a copy), only the texts copied.
+      // Without the folder itself (a copy), only what was copied.
+      const text = texts.get(file.path);
       const bytes = handle
         ? await readFileBytes(handle, file.path)
-        : texts.has(file.path)
-          ? new TextEncoder().encode(texts.get(file.path))
-          : null;
+        : (copied.get(file.path) ??
+          (text === undefined ? null : new TextEncoder().encode(text)));
       if (!bytes)
         throw new ForgeError(i18n.t("{path} is gone.", { path: file.path }));
       return bytes;

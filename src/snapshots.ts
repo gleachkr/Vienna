@@ -46,7 +46,14 @@ export async function loadSnapshot(
   store: SnapshotStore = defaultStore,
 ): Promise<LoadedSnapshot> {
   const saved = await store.get(key);
-  if (!options.fresh && saved && store.now() - saved.fetchedAt < REUSE_MS) {
+  // One saved before listings had `plugins` lacks them.
+  const whole = saved?.plugins !== undefined;
+  if (
+    !options.fresh &&
+    saved &&
+    whole &&
+    store.now() - saved.fetchedAt < REUSE_MS
+  ) {
     return { snapshot: saved };
   }
   try {

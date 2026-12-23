@@ -212,23 +212,36 @@ export function isListed(path: string): boolean {
 }
 
 /**
+ * Whether a file is under the opened folder's `.vienna/`, where a project
+ * keeps plugins of its own (vienna.toml's `path`): listed apart, though
+ * under a dot, for Vienna to read them.
+ */
+export function isPluginFile(path: string, prefix = ""): boolean {
+  const own = `${prefix}.vienna/`;
+  return path.startsWith(own) && isListed(path.slice(own.length));
+}
+
+/**
  * Split a listing into its proof files, the manifest at `prefix` (the
- * opened folder, with its slash), if there is one, and the other files
- * under the folder, which a plugin may declare a type for.
+ * opened folder, with its slash), if there is one, the other files
+ * under the folder, which a plugin may declare a type for, and its own
+ * plugins' files.
  */
 export function withManifest<T extends { path: string }>(
   entries: Iterable<T>,
   prefix = "",
-): { files: T[]; manifest?: T; others: T[] } {
+): { files: T[]; manifest?: T; others: T[]; plugins: T[] } {
   let manifest: T | undefined;
   const files: T[] = [];
   const others: T[] = [];
+  const plugins: T[] = [];
   for (const entry of entries) {
     if (entry.path === `${prefix}${MANIFEST}`) manifest = entry;
+    else if (isPluginFile(entry.path, prefix)) plugins.push(entry);
     else if (!entry.path.startsWith(prefix) || !isListed(entry.path))
       continue;
     else if (isProofFile(entry.path)) files.push(entry);
     else others.push(entry);
   }
-  return manifest ? { files, manifest, others } : { files, others };
+  return { files, others, plugins, ...(manifest ? { manifest } : {}) };
 }

@@ -22,12 +22,13 @@ import {
 import { ForgeError, routed } from "./http";
 import { MemoryFS } from "./memfs";
 import {
+  fileIn,
   type Reader,
   type RepoSnapshot,
   snapshotOf,
   type TreeFile,
 } from "./readers";
-import { isListed, originOf, type RepoSpec } from "./spec";
+import { originOf, type RepoSpec } from "./spec";
 
 // isomorphic-git expects Node's Buffer as a global.
 (globalThis as { Buffer?: unknown }).Buffer ??= Buffer;
@@ -200,7 +201,7 @@ async function listTree(
     const path = prefix + entry.path;
     if (entry.type === "tree") {
       files.push(...(await listTree(fs, entry.oid, `${path}/`)));
-    } else if (entry.type === "blob" && isListed(path)) {
+    } else if (entry.type === "blob") {
       files.push({ path, sha: entry.oid });
     }
   }
@@ -210,7 +211,7 @@ async function listTree(
 export const git: Reader = {
   async snapshot(spec, _context, previous) {
     const { ref, fetchRef, commit } = await resolve(spec);
-    if (previous?.commit === commit) {
+    if (previous?.commit === commit && previous.plugins) {
       return { ...previous, ref, fetchedAt: Date.now() };
     }
     const { fs, at } = await cloneAt(spec, fetchRef, commit);
@@ -225,10 +226,7 @@ export const git: Reader = {
   },
 
   async readBytes(snapshot: RepoSnapshot, path: string) {
-    const file =
-      [...snapshot.files, ...(snapshot.others ?? [])].find(
-        (f) => f.path === path,
-      ) ?? (snapshot.manifest?.path === path ? snapshot.manifest : undefined);
+    const file = fileIn(snapshot, path);
     if (!file)
       throw new ForgeError(i18n.t("{path} isn't in this listing.", { path }));
     const { fs } = await cloneAt(

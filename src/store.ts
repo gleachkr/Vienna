@@ -405,8 +405,15 @@ export interface FolderRecord {
   name: string;
   /** A handle to the folder itself, where the browser can give one. */
   handle?: FileSystemDirectoryHandle;
-  /** Otherwise, a copy of its proof files, made when it was opened. */
-  files?: Array<{ path: string; text: string }>;
+  /**
+   * Otherwise, a copy of its proof files, made when it was opened; and its
+   * own plugins' files, as `bytes`.
+   */
+  files?: Array<{
+    path: string;
+    text: string;
+    bytes?: Uint8Array<ArrayBuffer>;
+  }>;
   copiedAt?: number;
 }
 

@@ -66,7 +66,8 @@ const SKIP = new Set([
  * The folder's files, as a forge would list its repository: in a git
  * checkout, what git lists (tracked, plus untracked files that aren't
  * ignored), so build output and vendored clones stay out; other folders
- * are walked. Nothing under a dot (.git, .env) either way.
+ * are walked. Nothing under a dot (.git, .env) either way, but for
+ * `.vienna/`, a project's own plugins.
  */
 async function listedFiles(root: string): Promise<string[]> {
   const git = Bun.spawnSync(
@@ -88,7 +89,7 @@ async function listedFiles(root: string): Promise<string[]> {
   const out: string[] = [];
   async function walk(dir: string): Promise<void> {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (entry.name.startsWith(".")) continue;
+      if (hidden(entry.name)) continue;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!SKIP.has(entry.name)) await walk(full);
@@ -99,9 +100,9 @@ async function listedFiles(root: string): Promise<string[]> {
   return out.sort();
 }
 
-/** Whether a path has a part starting with a dot. */
+/** Whether a path has a part starting with a dot (`.vienna` aside). */
 const hidden = (path: string) =>
-  path.split("/").some((p) => p.startsWith("."));
+  path.split("/").some((p) => p.startsWith(".") && p !== ".vienna");
 
 /** The id git gives a file's contents. */
 export function blobSha(content: Buffer): string {

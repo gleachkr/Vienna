@@ -8,6 +8,7 @@
 import { i18n } from "../i18n";
 import { getResource, putResource } from "../store";
 import type { ResourceSpec } from "./manifest";
+import { type FetchFile, inRepository } from "./repository";
 
 /** Fetched this session, by hash, so a restarted plugin waits for nothing. */
 const fetched = new Map<string, ArrayBuffer>();
@@ -29,6 +30,8 @@ const downloading = new Map<string, Downloading>();
 export function resourceUrl(spec: ResourceSpec, descriptor: string): URL {
   const url = new URL(spec.url, descriptor);
   const local = new URL(descriptor).protocol === "http:";
+  // In the repository, for a plugin in it.
+  if (inRepository(url.href) && inRepository(descriptor)) return url;
   // Over https; over http only for a plugin itself served so (a local one).
   if (url.protocol !== "https:" && !(local && url.protocol === "http:"))
     throw new Error(
@@ -58,6 +61,7 @@ export async function resourcesFor(
   specs: readonly ResourceSpec[],
   descriptor: string,
   progress: (progress: Progress) => void = () => {},
+  fetchFile: FetchFile = (url, init) => fetch(url, init),
 ): Promise<Map<string, ArrayBuffer>> {
   const held = new Map<string, ArrayBuffer>();
   const missing = new Map<string, ResourceSpec>();
@@ -93,10 +97,16 @@ export async function resourcesFor(
         const abort = new AbortController();
         const started: Downloading = {
           key,
-          bytes: download(spec, descriptor, abort.signal, (n) => {
-            started.loaded += n;
-            for (const tell of started.told) tell(n);
-          }),
+          bytes: download(
+            spec,
+            descriptor,
+            abort.signal,
+            (n) => {
+              started.loaded += n;
+              for (const tell of started.told) tell(n);
+            },
+            fetchFile,
+          ),
           loaded: 0,
           told: new Set(),
           abort,
@@ -150,9 +160,10 @@ async function download(
   descriptor: string,
   signal: AbortSignal,
   received: (bytes: number) => void,
+  fetchFile: FetchFile,
 ): Promise<ArrayBuffer> {
   const url = resourceUrl(spec, descriptor);
-  const response = await fetch(url, { signal });
+  const response = await fetchFile(url.href, { signal });
   if (!response.ok)
     throw new Error(
       i18n.t("{url} answered {status}.", {

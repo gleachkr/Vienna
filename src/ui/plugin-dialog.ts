@@ -94,10 +94,14 @@ export class PluginDialog {
         : descriptor.title;
       const from = document.createElement("span");
       from.className = "plugin-from";
-      from.textContent = new URL(ref.descriptor).href.replace(
-        /plugin\.json$/,
-        "",
-      );
+      from.textContent =
+        ref.path !== undefined
+          ? i18n.t(
+              "{path}, in this repository",
+              { path: `${ref.path}/` },
+              { comment: "Where a plugin comes from: a folder." },
+            )
+          : new URL(ref.descriptor).href.replace(/plugin\.json$/, "");
       const sees = document.createElement("span");
       sees.className = "plugin-detail";
       sees.textContent = !descriptor.files.length
@@ -171,16 +175,25 @@ export class PluginDialog {
       if (descriptor.permissions.includes("cache")) {
         const keeps = document.createElement("span");
         keeps.className = "plugin-detail";
-        keeps.textContent = i18n.t(
-          "May keep files in this browser between visits, shared by every repository using it.",
-          {},
-          { comment: "A plugin may keep files." },
-        );
-        keeps.title = i18n.t(
-          "Files it fetched (packages, say), so it needn't fetch them again. Only it can read them, but in any repository that uses it: what it keeps while one is open, it can read while another is.",
-          {},
-          { comment: "“It” is a plugin." },
-        );
+        // One in the repository is used by no other.
+        if (ref.path !== undefined)
+          keeps.textContent = i18n.t(
+            "May keep files in this browser between visits.",
+            {},
+            { comment: "A plugin may keep files." },
+          );
+        else {
+          keeps.textContent = i18n.t(
+            "May keep files in this browser between visits, shared by every repository using it.",
+            {},
+            { comment: "A plugin may keep files." },
+          );
+          keeps.title = i18n.t(
+            "Files it fetched (packages, say), so it needn't fetch them again. Only it can read them, but in any repository that uses it: what it keeps while one is open, it can read while another is.",
+            {},
+            { comment: "“It” is a plugin." },
+          );
+        }
         item.append(keeps);
       }
       if (descriptor.permissions.includes("edit")) {

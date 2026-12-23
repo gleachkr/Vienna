@@ -1988,6 +1988,111 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    // A plugin in the repository itself (vienna.toml's `path`), with a file
+    // it pins: read from a forge, by git, and from a folder on this
+    // computer, opened or copied; asked about in each.
+    name: "plugin-path",
+    async run(context) {
+      const { page, base } = context;
+      const adds = async (repo: string) => {
+        await open(context, "eq.auf", repo);
+        await allowPlugins(page, [
+          ".vienna/plugins/adder/, in this repository",
+        ]);
+        await page.waitFor(
+          "document.querySelector('#status').textContent.includes('2 + 3 = 5, by WebAssembly')",
+          `the plugin, from ${repo}, to add up`,
+        );
+        const listed = await page.eval<string>(
+          "[...document.querySelectorAll('#files button.file')].map(b => b.dataset.path).join()",
+        );
+        expect(
+          listed === "eq.auf,eq.mm0",
+          `the plugin's files shouldn't be listed: ${listed}`,
+        );
+      };
+      await adds("fixture/own");
+      await adds("gitlab.com/fixture/own");
+      await adds("git.example.org/fixture/own.git");
+
+      const files: Record<string, string> = {
+        "vienna.toml": btoa(
+          '[plugins.adder]\npath = ".vienna/plugins/adder"\n',
+        ),
+      };
+      const from = `${import.meta.dir}/../fixtures/wasm`;
+      for (const [path, name] of [
+        ["eq.mm0", "eq.mm0"],
+        ["eq.auf", "eq.auf"],
+        ...["plugin.json", "worker.js", "add.wasm"].map((n) => [
+          `.vienna/plugins/adder/${n}`,
+          `plugin/${n}`,
+        ]),
+      ] as Array<[string, string]>)
+        files[path] = Buffer.from(
+          await Bun.file(`${from}/${name}`).arrayBuffer(),
+        ).toString("base64");
+      for (const copy of [false, true]) {
+        await page.goto(base);
+        await page.waitFor(
+          "!document.querySelector('#welcome').hidden",
+          "the welcome screen",
+        );
+        const id = await page.eval<string>(
+          async ({
+            files,
+            copy,
+          }: {
+            files: Record<string, string>;
+            copy: boolean;
+          }) => {
+            const hook = (
+              window as unknown as {
+                viennaTest: {
+                  copyFiles(files: File[]): Promise<string>;
+                  rememberHandle(
+                    h: FileSystemDirectoryHandle,
+                  ): Promise<string>;
+                };
+              }
+            ).viennaTest;
+            const bytes = (text: string) =>
+              Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+            if (copy)
+              return hook.copyFiles(
+                Object.entries(files).map(([path, text]) => {
+                  const file = new File([bytes(text)], path);
+                  Object.defineProperty(file, "webkitRelativePath", {
+                    value: `own/${path}`,
+                  });
+                  return file;
+                }),
+              );
+            const root = await navigator.storage.getDirectory();
+            const top = await root.getDirectoryHandle("own", {
+              create: true,
+            });
+            for (const [path, text] of Object.entries(files)) {
+              const parts = path.split("/");
+              let dir = top;
+              for (const part of parts.slice(0, -1))
+                dir = await dir.getDirectoryHandle(part, { create: true });
+              const file = await dir.getFileHandle(parts.at(-1) as string, {
+                create: true,
+              });
+              const stream = await file.createWritable();
+              await stream.write(bytes(text));
+              await stream.close();
+            }
+            return hook.rememberHandle(top);
+          },
+          { files, copy },
+        );
+        await adds(`folder:${id}`);
+      }
+    },
+  },
+  {
     // A plugin reaches the hosts its plugin.json declares, and no others,
     // whatever way it tries (tests/fixtures/network), from its worker or
     // its view: by what the hosts were asked, not by what it says.

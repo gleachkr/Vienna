@@ -15,6 +15,8 @@ import {
   parseDescriptor,
   parseManifest,
 } from "../src/plugins/manifest";
+import { fetcher, repositoryUrl } from "../src/plugins/repository";
+import { resourceUrl } from "../src/plugins/resources";
 import { connectSources } from "../src/plugins/sandbox";
 import { downloadsText, noteText } from "../src/ui/plugin-dialog";
 
@@ -83,7 +85,7 @@ url = "http://localhost:5173/plugins/lint"
   test("says what it can't use, and keeps the rest", () => {
     const { plugins, problems } = parseManifest(`
 [plugins.mine]
-path = ".vienna/plugins/mine"
+path = "../elsewhere"
 [plugins.plain]
 url = "http://example.org/plugin/"
 [plugins.nothing]
@@ -93,9 +95,9 @@ url = "https://example.org/ok/plugin.json"
     expect(plugins.map((p) => p.name)).toEqual(["ok"]);
     expect(plugins[0]?.descriptor).toBe("https://example.org/ok/plugin.json");
     expect(problems).toHaveLength(3);
-    expect(problems[0]).toMatch(/path.*aren't supported yet/);
+    expect(problems[0]).toMatch(/"\.\.\/elsewhere" isn't a folder inside/);
     expect(problems[1]).toMatch(/only over https/);
-    expect(problems[2]).toMatch(/has no `url`/);
+    expect(problems[2]).toMatch(/has no `url` or `path`/);
   });
 
   test("reports TOML it can't read", () => {
@@ -323,17 +325,23 @@ test("a listing keeps its manifest and other files apart from the proof files", 
     { path: "spec/.env" },
     { path: "spec/.github/ci.yml" },
     { path: "elsewhere/b.typ" },
+    { path: "spec/.vienna/plugins/x/plugin.json" },
+    { path: "spec/.vienna/.git/config" },
+    { path: ".vienna/plugins/y/plugin.json" },
   ];
-  // Other files, for a plugin to declare a type for; nothing under a dot.
+  // Other files, for a plugin to declare a type for; nothing under a dot,
+  // but the folder's own plugins, apart.
   expect(withManifest(entries, "spec/")).toEqual({
     files: [{ path: "spec/a.auf" }],
     manifest: { path: "spec/vienna.toml" },
     others: [{ path: "spec/notes.md" }],
+    plugins: [{ path: "spec/.vienna/plugins/x/plugin.json" }],
   });
   expect(withManifest(entries).manifest).toEqual({ path: "vienna.toml" });
   expect(withManifest([{ path: "a.mm0" }])).toEqual({
     files: [{ path: "a.mm0" }],
     others: [],
+    plugins: [],
   });
 });
 
@@ -572,6 +580,62 @@ describe("a plugin's edits", () => {
       failureReason: "a.auf has changed since the plugin was sent it.",
     });
     expect([...refused.applied, ...stale.applied]).toEqual([]);
+  });
+});
+
+describe("a plugin in the repository itself", () => {
+  test("is named by a folder under vienna.toml's, and kept by repository", () => {
+    const toml = '[plugins.x]\npath = "./.vienna/plugins/my x/"';
+    const at = (repo: string, folder: string) =>
+      parseManifest(toml, { repo, folder }).plugins[0];
+    expect(at("me/proofs", "spec/")).toEqual({
+      name: "x",
+      descriptor:
+        "vienna-repo:///me%2Fproofs/spec/.vienna/plugins/my%20x/plugin.json",
+      path: ".vienna/plugins/my x",
+      settings: null,
+    });
+    expect(at("you/proofs", "spec/")?.descriptor).not.toBe(
+      at("me/proofs", "spec/")?.descriptor,
+    );
+    for (const path of ["/etc", "..", "a/../../b", "", "."])
+      expect(parseManifest(`[plugins.x]\npath = "${path}"`).plugins).toEqual(
+        [],
+      );
+  });
+
+  test("has its files read from the repository, and no other", async () => {
+    const asked: string[] = [];
+    const fetchFile = fetcher("me/proofs", async (path) => {
+      asked.push(path);
+      return new TextEncoder().encode("code");
+    });
+    const json = repositoryUrl("me/proofs", ".vienna/my x/plugin.json");
+    const at = (relative: string) =>
+      fetchFile(new URL(relative, json).href).then((r) => r.text());
+    expect(await at("worker.js")).toBe("code");
+    expect(await at("../lib/a%23b.js")).toBe("code");
+    expect(asked).toEqual([".vienna/my x/worker.js", ".vienna/lib/a#b.js"]);
+    // Climbed out, or another repository's.
+    expect(at("../../../you%2Fproofs/x.js")).rejects.toThrow(/isn't in this/);
+    expect(fetchFile(repositoryUrl("you/proofs", "x.js"))).rejects.toThrow(
+      /isn't in this repository/,
+    );
+    expect(asked).toHaveLength(2);
+  });
+
+  test("may pin a file in the repository; a plugin elsewhere may not", () => {
+    const json = repositoryUrl("me/proofs", ".vienna/x/plugin.json");
+    const spec = { url: "add.wasm", sha256: "" };
+    expect(resourceUrl(spec, json).href).toBe(
+      repositoryUrl("me/proofs", ".vienna/x/add.wasm"),
+    );
+    expect(() =>
+      resourceUrl({ ...spec, url: json }, "https://example.org/plugin.json"),
+    ).toThrow(/isn't served over https/);
+    expect(() =>
+      resourceUrl({ ...spec, url: "http://example.org/a" }, json),
+    ).toThrow(/isn't served over https/);
   });
 });
 

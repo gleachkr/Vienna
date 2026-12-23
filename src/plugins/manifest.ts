@@ -7,6 +7,7 @@ import { API } from "@aufbau/vienna-plugin";
 import { parse } from "smol-toml";
 import { i18n } from "../i18n";
 import { type ConfigSpec, parseConfiguration } from "./configuration";
+import { repositoryUrl } from "./repository";
 
 /**
  * The API version this Vienna speaks; a plugin.json names the one it
@@ -18,8 +19,14 @@ export const API_VERSION = API;
 export interface PluginRef {
   /** Its key in the manifest: `[plugins.<name>]`. */
   name: string;
-  /** Where its `plugin.json` is. */
+  /**
+   * Where its `plugin.json` is, which also names it for what this browser
+   * keeps (consent, settings, its cache): its URL, or for a plugin in the
+   * repository itself, one only Vienna reads (repository.ts).
+   */
   descriptor: string;
+  /** The folder it's in, for one in the repository itself. */
+  path?: string;
   /** Passed to the plugin as they are (`initializationOptions`). */
   settings: unknown;
 }
@@ -53,7 +60,28 @@ export function descriptorUrl(url: string): string {
   return new URL("plugin.json", parsed).href;
 }
 
-export function parseManifest(text: string): Manifest {
+/**
+ * A `path` in vienna.toml, tidied: a folder under vienna.toml's own, never
+ * outside it. Null if it isn't one.
+ */
+function folderPath(path: string): string | null {
+  const parts = path.split("/").filter((part) => part && part !== ".");
+  return !path.startsWith("/") && parts.length && !parts.includes("..")
+    ? parts.join("/")
+    : null;
+}
+
+/** Where a manifest is: its repository's key, and its folder in it. */
+export interface ManifestPlace {
+  repo: string;
+  /** With its slash, or empty. */
+  folder: string;
+}
+
+export function parseManifest(
+  text: string,
+  place: ManifestPlace = { repo: "", folder: "" },
+): Manifest {
   const problems: string[] = [];
   let data: Record<string, unknown>;
   try {
@@ -88,19 +116,33 @@ export function parseManifest(text: string): Manifest {
       continue;
     }
     if (typeof entry.path === "string" && entry.url === undefined) {
-      problems.push(
-        i18n.t(
-          'Plugin "{name}": plugins from the repository itself ({path}) aren\'t supported yet; name it by {url}.',
-          { name, path: code("path"), url: code("url") },
+      const path = folderPath(entry.path);
+      if (path === null) {
+        problems.push(
+          i18n.t(
+            'Plugin "{name}": "{path}" isn\'t a folder inside the project.',
+            { name, path: entry.path },
+          ),
+        );
+        continue;
+      }
+      plugins.push({
+        name,
+        descriptor: repositoryUrl(
+          place.repo,
+          `${place.folder}${path}/plugin.json`,
         ),
-      );
+        path,
+        settings: entry.settings ?? null,
+      });
       continue;
     }
     if (typeof entry.url !== "string") {
       problems.push(
-        i18n.t('Plugin "{name}" has no {field}.', {
+        i18n.t('Plugin "{name}" has no {url} or {path}.', {
           name,
-          field: code("url"),
+          url: code("url"),
+          path: code("path"),
         }),
       );
       continue;

@@ -10,15 +10,30 @@ Vienna refuses a plugin written for another version, saying which.
 
 ## What Vienna loads
 
-A repository names its plugins in `vienna.toml`, by URL:
+A repository names its plugins in `vienna.toml`, by URL, or by a folder
+of its own:
 
 ```toml
 [plugins.typst]
 url = "https://example.org/vienna-typst/"
+
+[plugins.ours]
+path = ".vienna/plugins/ours"
 ```
 
 Vienna fetches `plugin.json` there (or the URL itself, if it names a
-`.json` file), then every file it names, relative to it:
+`.json` file), then every file it names, relative to it.
+
+A `path` is relative to `vienna.toml`, and stays inside its folder. Keep
+such plugins under `.vienna/`: their files aren't shown in the file list
+(those under any other dot folder can't be read). Commit what Vienna
+loads, not its source: Vienna builds nothing. It reads the files as it
+does the proofs, signed in as the person is, so a private repository's
+plugins work. In a folder open from this computer, reload the page to run
+a plugin's new code. What such a plugin keeps (`cache`) is for that
+repository alone.
+
+The files, wherever they are:
 
 - **`plugin.json`**: see `PluginJson` in `src/plugin-json.ts`. Vienna asks
   the person before running a plugin, saying what it sees, what hosts it

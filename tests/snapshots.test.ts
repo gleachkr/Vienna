@@ -9,6 +9,7 @@ const snap = (fetchedAt: number): RepoSnapshot => ({
   ref: "main",
   commit: "c",
   files: [],
+  plugins: [],
   truncated: false,
   fetchedAt,
 });
@@ -42,6 +43,16 @@ test("a recent listing is reused without asking the forge", async () => {
   const loaded = await loadSnapshot("k", fetch, {}, d);
   expect(fetches()).toBe(0);
   expect(loaded.savedBecause).toBeUndefined();
+});
+
+test("a recent listing from before plugins were listed is fetched again", async () => {
+  const now = 1_000_000_000;
+  const { plugins: _, ...old } = snap(now - 1000);
+  const { d, fetch, fetches } = deps(old, async () => snap(now), now);
+  expect((await loadSnapshot("k", fetch, {}, d)).snapshot.plugins).toEqual(
+    [],
+  );
+  expect(fetches()).toBe(1);
 });
 
 test("an older listing is refreshed and saved", async () => {

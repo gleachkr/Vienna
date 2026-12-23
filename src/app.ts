@@ -23,7 +23,7 @@ import { beginSignIn, forgeName } from "./forge/auth";
 import { type Change, refusalOf } from "./forge/commit";
 import { blobSha, folderText, pickFolder } from "./forge/folder";
 import { encodePath } from "./forge/http";
-import type { RepoSnapshot, TreeFile } from "./forge/readers";
+import { fileIn, type RepoSnapshot, type TreeFile } from "./forge/readers";
 import { installUrl, type Source } from "./forge/source";
 import { isProofFile } from "./forge/spec";
 import { i18n } from "./i18n";
@@ -454,6 +454,7 @@ export class App {
       onFailures: () => this.renderStatus(),
       onWork: () => this.queueRepaint(),
       readFile: (path) => this.readFile(path),
+      readPluginFile: (path) => this.readPluginFile(path),
       listFiles: () => this.listFiles(),
       saveFile: (name, bytes, type) => saveDownload(name, bytes, type),
       onTokensChanged: () =>
@@ -480,7 +481,10 @@ export class App {
           [...this.diagnostics.get(file.uri)],
           file.doc,
         );
-    await host.start(text);
+    await host.start(
+      text,
+      manifest.path.slice(0, manifest.path.lastIndexOf("/") + 1),
+    );
   }
 
   private pluginDialogFor(): PluginDialog {
@@ -1201,6 +1205,18 @@ export class App {
     if (bytes.length > READ_LIMIT) throw tooLarge(bytes.length);
     if (file.sha && source.cacheable) this.readBytes.set(file.sha, bytes);
     return bytes;
+  }
+
+  /** A file of a plugin in the repository, as the repository has it. */
+  private async readPluginFile(path: string): Promise<Uint8Array> {
+    const { source, snapshot } = this;
+    // A folder on this computer has files Vienna doesn't list.
+    const file =
+      (snapshot && fileIn(snapshot, path)) ??
+      (source?.local === "folder" ? { path, sha: "" } : null);
+    if (!source || !snapshot || !file)
+      throw new Error(i18n.t("the repository has no {path}", { path }));
+    return source.readBytes(snapshot, file);
   }
 
   private async addDeclaredFiles(languages: LanguageSpec[]): Promise<void> {

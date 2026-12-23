@@ -17,7 +17,7 @@
 // Browsers are found on the PATH, or named by CHROME and FIREFOX. Naming a
 // browser with --browser makes a missing one an error rather than a skip.
 
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, rename, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseMirrors, resetMirrorCommits } from "../../scripts/mirror";
 import { startServer } from "../../scripts/server";
@@ -199,6 +199,28 @@ const wasmRepo = resolve(temp, "wasm");
 await cp(resolve(import.meta.dir, "../fixtures/wasm"), wasmRepo, {
   recursive: true,
 });
+// The same, its plugin named by `path`: read from the repository, on a
+// forge or a git server.
+const ownRepo = resolve(temp, "own");
+await cp(wasmRepo, ownRepo, { recursive: true });
+await mkdir(resolve(ownRepo, ".vienna/plugins"), { recursive: true });
+await rename(
+  resolve(ownRepo, "plugin"),
+  resolve(ownRepo, ".vienna/plugins/adder"),
+);
+await Bun.write(
+  resolve(ownRepo, "vienna.toml"),
+  '[plugins.adder]\npath = ".vienna/plugins/adder"\n',
+);
+for (const command of [
+  ["init", "-q", "-b", "main"],
+  ["add", "."],
+  [
+    ...["-c", "user.name=Vienna", "-c", "user.email=vienna@example.invalid"],
+    ...["commit", "-q", "-m", "fixture"],
+  ],
+])
+  Bun.spawnSync(["git", ...command], { cwd: ownRepo });
 // And one whose own plugin declares a file type, `.note`.
 const typesRepo = resolve(temp, "types");
 await cp(resolve(import.meta.dir, "../fixtures/types"), typesRepo, {
@@ -261,6 +283,9 @@ const server = await startServer({
       `fixture/fitch=${fitchRepo}`,
       `fixture/blueprint=${blueprintRepo}`,
       `fixture/wasm=${wasmRepo}`,
+      `fixture/own=${ownRepo}`,
+      `gitlab.com/fixture/own=${ownRepo}`,
+      `git.example.org/fixture/own.git=${ownRepo}`,
       `fixture/types=${typesRepo}`,
       `fixture/kit=${kitRepo}`,
       `fixture/network=${networkRepo}`,

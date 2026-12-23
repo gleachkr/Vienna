@@ -424,6 +424,11 @@ msgstr "{path} is gone."
 msgid "{path} isn't in this listing."
 msgstr "{path} isn't in this listing."
 
+#. Where a plugin comes from: a folder.
+#: src/ui/plugin-dialog.ts
+msgid "{path}, in this repository"
+msgstr "{path}, in this repository"
+
 #: src/forge/commit.ts
 msgid "{ref} isn't a branch (it's a tag or a commit), and only a branch can take a commit."
 msgstr "{ref} isn't a branch (it's a tag or a commit), and only a branch can take a commit."
@@ -504,6 +509,10 @@ msgstr "{title}: {message}"
 #: src/plugins/resources.ts
 msgid "{url} answered {status}."
 msgstr "{url} answered {status}."
+
+#: src/plugins/repository.ts
+msgid "{url} isn't in this repository."
+msgstr "{url} isn't in this repository."
 
 #: src/plugins/resources.ts
 msgid "{url} isn't served over https."
@@ -1117,6 +1126,11 @@ msgstr "May change your files directly, not only suggest changes; Undo takes its
 msgid "May keep files in this browser between visits, shared by every repository using it."
 msgstr "May keep files in this browser between visits, shared by every repository using it."
 
+#. A plugin may keep files.
+#: src/ui/plugin-dialog.ts
+msgid "May keep files in this browser between visits."
+msgstr "May keep files in this browser between visits."
+
 #: src/ui/plugin-dialog.ts
 msgid "May reach {sites}, and so could tell when, and from where, this repository is opened."
 msgstr "May reach {sites}, and so could tell when, and from where, this repository is opened."
@@ -1327,20 +1341,20 @@ msgid "Password or token"
 msgstr "Password or token"
 
 #: src/plugins/manifest.ts
-msgid "Plugin \"{name}\" has no {field}."
-msgstr "Plugin \"{name}\" has no {field}."
+msgid "Plugin \"{name}\" has no {url} or {path}."
+msgstr "Plugin \"{name}\" has no {url} or {path}."
 
 #: src/plugins/manifest.ts
 msgid "Plugin \"{name}\" isn't a table."
 msgstr "Plugin \"{name}\" isn't a table."
 
 #: src/plugins/manifest.ts
-msgid "Plugin \"{name}\": \"{url}\" isn't a URL."
-msgstr "Plugin \"{name}\": \"{url}\" isn't a URL."
+msgid "Plugin \"{name}\": \"{path}\" isn't a folder inside the project."
+msgstr "Plugin \"{name}\": \"{path}\" isn't a folder inside the project."
 
 #: src/plugins/manifest.ts
-msgid "Plugin \"{name}\": plugins from the repository itself ({path}) aren't supported yet; name it by {url}."
-msgstr "Plugin \"{name}\": plugins from the repository itself ({path}) aren't supported yet; name it by {url}."
+msgid "Plugin \"{name}\": \"{url}\" isn't a URL."
+msgstr "Plugin \"{name}\": \"{url}\" isn't a URL."
 
 #: src/plugins/manifest.ts
 msgid "Plugin \"{name}\": Vienna loads plugins only over https (or http from this computer)."
@@ -1745,6 +1759,10 @@ msgstr "The language server failed."
 #: src/editor/close-goals.ts
 msgid "The open goal isn't in reach."
 msgstr "The open goal isn't in reach."
+
+#: src/app.ts
+msgid "the repository has no {path}"
+msgstr "the repository has no {path}"
 
 #. The colour theme setting.
 #: src/settings.ts

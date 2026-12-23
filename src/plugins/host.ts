@@ -58,6 +58,7 @@ import {
   register,
   unregister,
 } from "./registration";
+import { type FetchFile, fetcher } from "./repository";
 import { resourcesFor } from "./resources";
 import { type SandboxedPlugin, startSandboxed } from "./sandbox";
 import { PluginWorkspace } from "./workspace";
@@ -196,6 +197,12 @@ export interface PluginHostOptions {
    * one it won't give (too large): the plugin gets that as the error.
    */
   readFile?(path: string): Promise<Uint8Array | null>;
+  /**
+   * A file of a plugin in the repository itself, as the repository has
+   * it, by its path from the repository's root. Throws, saying why, if it
+   * can't be read.
+   */
+  readPluginFile?(path: string): Promise<Uint8Array>;
   /** The repository's files, by path, any type. */
   listFiles?(): string[];
   /** Give the person a file to keep: a download, as `name`. */
@@ -251,6 +258,8 @@ export class PluginHost {
   /** Every plugin the manifest names that loaded, run or not. */
   private loaded: LoadedPlugin[] = [];
   private stopped = false;
+  /** Fetches a plugin's files, from its site or the repository. */
+  private fetchFile: FetchFile;
   private frames: OpenFrame[] = [];
   /** Aufbau's last report on each file, and the text it is about. */
   private checked = new Map<
@@ -268,7 +277,12 @@ export class PluginHost {
     /** The repository's key, which consent is recorded under. */
     private repo: string,
     private options: PluginHostOptions,
-  ) {}
+  ) {
+    this.fetchFile = fetcher(repo, async (path) => {
+      if (!options.readPluginFile) throw new Error(path);
+      return options.readPluginFile(path);
+    });
+  }
 
   /** The plugins the manifest names that could be fetched. */
   get plugins(): readonly LoadedPlugin[] {
@@ -279,13 +293,19 @@ export class PluginHost {
     return this.running.some((r) => r.loaded === plugin);
   }
 
-  /** Read the manifest, fetch its plugins, ask, and start what's allowed. */
-  async start(manifest: string): Promise<void> {
-    const { plugins, problems } = parseManifest(manifest);
+  /**
+   * Read the manifest, fetch its plugins, ask, and start what's allowed.
+   * `folder` is the manifest's, with its slash, if not the root.
+   */
+  async start(manifest: string, folder = ""): Promise<void> {
+    const { plugins, problems } = parseManifest(manifest, {
+      repo: this.repo,
+      folder,
+    });
     for (const problem of problems) this.options.say(problem);
     const results = await Promise.all(
       plugins.map((ref) =>
-        load(ref).catch((error: unknown) => {
+        load(ref, this.fetchFile).catch((error: unknown) => {
           this.options.say(
             i18n.t('Couldn\'t load the plugin "{name}": {reason}', {
               name: ref.name,
@@ -410,6 +430,7 @@ export class PluginHost {
                 }),
           );
         },
+        this.fetchFile,
       );
       if (downloaded) this.options.say(null);
       // Stopped, or the repository closed, while its files came.
@@ -1271,7 +1292,7 @@ export class PluginHost {
    * visits, its sandbox having no storage of its own (packages it
    * fetched, say), if it asks for the `cache` permission. Each plugin has
    * its own, by its plugin.json's URL (so every repository using it shares
-   * it), and names what it keeps; a key should name fixed contents (a
+   * it, unless it's in the repository itself), and names what it keeps; a key should name fixed contents (a
    * version in it), since nothing is invalidated.
    */
   private async cache(
@@ -1470,8 +1491,11 @@ export class PluginHost {
 }
 
 /** Fetch a plugin's plugin.json and code. */
-async function load(ref: PluginRef): Promise<LoadedPlugin> {
-  const response = await fetch(ref.descriptor);
+async function load(
+  ref: PluginRef,
+  fetchFile: FetchFile,
+): Promise<LoadedPlugin> {
+  const response = await fetchFile(ref.descriptor);
   if (!response.ok)
     throw new Error(
       i18n.t("{url} answered {status}.", {
@@ -1482,7 +1506,7 @@ async function load(ref: PluginRef): Promise<LoadedPlugin> {
   const descriptorText = await response.text();
   const descriptor = parseDescriptor(descriptorText, ref.name);
   const main = new URL(descriptor.main, ref.descriptor).href;
-  const code = await fetch(main);
+  const code = await fetchFile(main);
   if (!code.ok)
     throw new Error(
       i18n.t("{url} answered {status}.", { url: main, status: code.status }),
@@ -1492,7 +1516,7 @@ async function load(ref: PluginRef): Promise<LoadedPlugin> {
     const out = new Map<string, string>();
     for (const spec of specs) {
       const url = new URL(spec.main, ref.descriptor).href;
-      const response = await fetch(url);
+      const response = await fetchFile(url);
       if (!response.ok)
         throw new Error(
           i18n.t("{url} answered {status}.", {

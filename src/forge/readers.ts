@@ -40,6 +40,11 @@ export interface RepoSnapshot {
    * saved before there were any.
    */
   others?: TreeFile[];
+  /**
+   * The files of plugins of its own, under `.vienna/`. Absent from a
+   * listing saved before there were any, which is fetched again.
+   */
+  plugins?: TreeFile[];
   /** When the listing was fetched (ms since the epoch). */
   fetchedAt: number;
 }
@@ -64,6 +69,20 @@ export interface Reader {
   ): Promise<Uint8Array>;
 }
 
+/** A file in a listing, of any kind, by its path. */
+export function fileIn(
+  snapshot: RepoSnapshot,
+  path: string,
+): TreeFile | undefined {
+  const { files, others = [], plugins = [], manifest } = snapshot;
+  return [
+    ...files,
+    ...others,
+    ...plugins,
+    ...(manifest ? [manifest] : []),
+  ].find((f) => f.path === path);
+}
+
 /** An entry's size, if its listing gives one. */
 const sizeOf = (entry: Record<string, unknown>) =>
   typeof entry.size === "number" ? { size: entry.size } : {};
@@ -80,7 +99,7 @@ export function snapshotOf(
   truncated: boolean,
 ): RepoSnapshot {
   const prefix = spec.path ? `${spec.path}/` : "";
-  const { files, manifest, others } = withManifest(entries, prefix);
+  const { files, manifest, others, plugins } = withManifest(entries, prefix);
   files.sort((a, b) => a.path.localeCompare(b.path));
   return {
     spec,
@@ -88,6 +107,7 @@ export function snapshotOf(
     commit,
     files,
     others,
+    plugins,
     truncated,
     fetchedAt: Date.now(),
     ...(manifest ? { manifest } : {}),
@@ -109,11 +129,7 @@ async function githubRaw(
 ): Promise<Response> {
   const { spec, commit } = snapshot;
   if (context.token) {
-    const sha = [
-      ...snapshot.files,
-      ...(snapshot.others ?? []),
-      ...(snapshot.manifest ? [snapshot.manifest] : []),
-    ].find((f) => f.path === path)?.sha;
+    const sha = fileIn(snapshot, path)?.sha;
     if (sha) {
       const url = `${githubApi(spec)}/git/blobs/${sha}`;
       return forgeGet(url, context, "application/vnd.github.raw+json");
