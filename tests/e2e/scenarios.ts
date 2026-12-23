@@ -1129,6 +1129,42 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    // An error's message, pointed at, stays while the file is checked
+    // again and it still holds; and goes with the error.
+    name: "error-message",
+    async run(context) {
+      await open(context);
+      const { page } = context;
+      const wrong = (name: string) =>
+        `[...document.querySelectorAll('.cm-lintRange-error')].some(e => e.textContent.includes('${name}'))`;
+      await page.caret("lq");
+      await page.type("x");
+      await page.waitFor(wrong("xlq"), "an error on xlq");
+      await page.hover({ text: "xlq" });
+      const shown = "!!document.querySelector('.cm-tooltip-lint')";
+      await page.waitFor(shown, "its message");
+      await page.eval(
+        "void (window.__message = document.querySelector('.cm-tooltip-lint'))",
+      );
+      // Another, below.
+      await page.caret("main_s");
+      await page.press("End");
+      await page.press("Enter");
+      await page.type("junk");
+      await page.waitFor(
+        "new Set([...document.querySelectorAll('.cm-lintRange-error')].map(e => e.closest('.cm-line'))).size > 1",
+        "another error",
+      );
+      expect(
+        await page.eval<boolean>("window.__message.isConnected"),
+        "the message still there",
+      );
+      await page.caret("xlq", 1);
+      await page.press("Backspace");
+      await page.waitFor(`!(${shown})`, "the message gone");
+    },
+  },
+  {
     name: "definition",
     async run(context) {
       await open(context);

@@ -34,6 +34,7 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { i18n } from "../i18n";
+import { steadyMessages } from "../lsp/diagnostics";
 import type { Notation } from "../notation";
 import { changeMarkers } from "./changes";
 import { codeActions } from "./code-actions";
@@ -708,5 +709,7 @@ export function fileExtensions(options: FileExtensionsOptions): Extension {
     }),
     options.tokens ? semanticTokens(options.tokens) : [],
     theme,
+    // Last, as CodeMirror puts it: problems' marks go around the tokens'.
+    steadyMessages,
   ];
 }

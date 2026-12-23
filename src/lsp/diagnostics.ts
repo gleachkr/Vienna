@@ -4,9 +4,20 @@
 // server's (src/plugins/host.ts), each against the text it was sent, and
 // they count and draw the same way, marked with the plugin's name.
 
-import { type Diagnostic, setDiagnostics } from "@codemirror/lint";
+import {
+  type Diagnostic,
+  forEachDiagnostic,
+  linter,
+  setDiagnostics,
+  setDiagnosticsEffect,
+} from "@codemirror/lint";
 import { LSPPlugin } from "@codemirror/lsp-client";
-import type { ChangeSet, Text } from "@codemirror/state";
+import type {
+  ChangeSet,
+  EditorState,
+  Text,
+  Transaction,
+} from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type * as lsp from "vscode-languageserver-protocol";
 import { i18n } from "../i18n";
@@ -109,6 +120,37 @@ export function toEditorDiagnostics(
     };
   });
 }
+
+/** What the diagnostics touching a range say, each as text to compare. */
+function saidAt(state: EditorState, from: number, to: number): string[] {
+  const out: string[] = [];
+  forEachDiagnostic(state, (d, start, end) => {
+    if (start <= to && end >= from)
+      out.push(JSON.stringify([start, end, d.severity, d.source, d.message]));
+  });
+  return out;
+}
+
+/**
+ * Whether a problem's message, shown over a range, goes: not when the
+ * file's problems come again, or more of them do, and it still holds.
+ * CodeMirror would close it, and the mouse, already there, not open it
+ * again. Null: as CodeMirror has it.
+ */
+export function hidesMessage(
+  tr: Transaction,
+  from: number,
+  to: number,
+): boolean | null {
+  if (tr.docChanged || !tr.effects.some((e) => e.is(setDiagnosticsEffect)))
+    return null;
+  const now = new Set(saidAt(tr.state, from, to));
+  const before = saidAt(tr.startState, from, to);
+  return before.length && before.every((d) => now.has(d)) ? false : null;
+}
+
+/** Problems' messages, kept while they hold. */
+export const steadyMessages = linter(null, { hideOn: hidesMessage });
 
 /** A plugin's diagnostics for one file, and the text they refer to. */
 interface PluginReport {

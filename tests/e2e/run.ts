@@ -23,7 +23,7 @@ import { parseMirrors, resetMirrorCommits } from "../../scripts/mirror";
 import { startServer } from "../../scripts/server";
 import { Chromium, chromiumBinary } from "./chromium";
 import { Firefox, firefoxBinary } from "./firefox";
-import type { Suite } from "./helpers";
+import { type Suite, Unexplained } from "./helpers";
 import { type Host, startHosts } from "./hosts";
 import type { Browser } from "./page";
 import { makeTemp, sweepProfiles } from "./profiles";
@@ -323,6 +323,7 @@ await suite?.ready?.(forge);
 /**
  * On CI, a scenario that fails is run once more, and said to be flaky if
  * it passes then: a chance failure doesn't hold up a release, nor hide.
+ * Not one that's Unexplained.
  */
 const RETRY = !!process.env.CI;
 let failures = 0;
@@ -345,6 +346,8 @@ for (const name of names) {
   console.log(`${name}:`);
   let browser: Browser = await spec.launch(binary);
   current = browser;
+  /** Whether the last failure may be tried again. */
+  let retry = RETRY;
   /** Run a scenario; what went wrong, or null. */
   const attempt = async (
     scenario: (typeof chosen)[number],
@@ -370,6 +373,7 @@ for (const name of names) {
         throw new Error(`Page errors:\n${page.errors.join("\n")}`);
     } catch (error) {
       wrong = String(error);
+      retry = RETRY && !(error instanceof Unexplained);
     }
     await page
       .screenshot(resolve(out, `${shot}${wrong ? "-failed" : ""}.png`))
@@ -389,7 +393,7 @@ for (const name of names) {
       console.log(`  ok    ${scenario.name} (${took()})`);
       continue;
     }
-    if (RETRY) {
+    if (retry) {
       // In a browser of its own: the last may be what went wrong.
       await browser.close().catch(() => {});
       browser = await spec.launch(binary);

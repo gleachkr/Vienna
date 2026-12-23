@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
-import { ChangeSet, Text } from "@codemirror/state";
+import { type Diagnostic, setDiagnostics } from "@codemirror/lint";
+import { ChangeSet, EditorState, Text } from "@codemirror/state";
 import type * as lsp from "vscode-languageserver-protocol";
 import {
   countDiagnostics,
+  hidesMessage,
   offsetOf,
   toEditorDiagnostics,
 } from "../src/lsp/diagnostics";
@@ -109,6 +111,32 @@ test("diagnostic positions follow edits the server hasn't seen", () => {
   const insert = ChangeSet.of([{ from: 0, insert: "xx" }], current.length);
   const [d] = toEditorDiagnostics([diag(1, 0, 2)], synced, insert);
   expect(d).toMatchObject({ from: 5, to: 7, severity: "error" });
+});
+
+test("a problem's message stays while the problem does", () => {
+  const problem = (from: number, message: string): Diagnostic => ({
+    from,
+    to: from + 3,
+    severity: "error",
+    message,
+  });
+  const empty = EditorState.create({ doc: "one two" });
+  const state = empty.update(
+    setDiagnostics(empty, [problem(4, "no two")]),
+  ).state;
+  const hides = (...now: Diagnostic[]) =>
+    hidesMessage(state.update(setDiagnostics(state, now)), 4, 7);
+  // Said again; with another elsewhere; with another there.
+  expect(hides(problem(4, "no two"))).toBe(false);
+  expect(hides(problem(0, "no one"), problem(4, "no two"))).toBe(false);
+  expect(hides(problem(4, "no two"), problem(4, "nor this"))).toBe(false);
+  // Gone, or another: as CodeMirror has it, which closes it.
+  expect(hides()).toBeNull();
+  expect(hides(problem(4, "not two"))).toBeNull();
+  // An edit, too.
+  expect(
+    hidesMessage(state.update({ changes: { from: 0, insert: "x" } }), 4, 7),
+  ).toBeNull();
 });
 
 test("settings keep only allowed values", () => {

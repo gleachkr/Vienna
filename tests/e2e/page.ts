@@ -86,6 +86,27 @@ export abstract class Page {
    * the page's `frame` element (as `frame` selects it).
    */
   async clickInFrame(frame: string, selector: string): Promise<void> {
+    const { x, y } = await this.locateInFrame(frame, selector);
+    await this.mouse("click", x, y);
+  }
+
+  /** The same, the button held down while `during` runs. */
+  async holdInFrame(
+    frame: string,
+    selector: string,
+    during: () => Promise<void>,
+  ): Promise<void> {
+    const { x, y } = await this.locateInFrame(frame, selector);
+    await this.mouse("move", x, y);
+    await this.mouse("down", x, y);
+    await during();
+    await this.mouse("up", x, y);
+  }
+
+  private async locateInFrame(
+    frame: string,
+    selector: string,
+  ): Promise<{ x: number; y: number }> {
     const inner = (
       await this.inFrames<{ x: number; y: number } | null>((s: string) => {
         const r = document.querySelector(s)?.getBoundingClientRect();
@@ -103,7 +124,7 @@ export abstract class Page {
       frame,
     );
     if (!box) throw new Error(`Couldn't find ${frame}`);
-    await this.mouse("click", box.left + inner.x, box.top + inner.y);
+    return { x: box.left + inner.x, y: box.top + inner.y };
   }
 
   /** Wait until a page expression (or the promise it gives) is truthy. */

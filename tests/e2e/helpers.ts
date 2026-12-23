@@ -23,6 +23,12 @@ export interface Scenario {
 }
 
 /**
+ * A failure seen before and not explained: on CI, it fails the run, not
+ * tried again as others are.
+ */
+export class Unexplained extends Error {}
+
+/**
  * Another repository's scenarios (a plugin's, say), run by Vienna's
  * runner against this checkout of Vienna:
  *
