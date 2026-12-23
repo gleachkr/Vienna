@@ -552,7 +552,7 @@ describe("a plugin's files, read and saved", () => {
     });
     const running = {
       loaded: { descriptor: { title: "T", files } },
-      commanding: 0,
+      commands: new Map<string, () => void>(),
     };
     const inner = host as unknown as {
       saveFile(r: unknown, p: unknown): { result?: unknown; error?: unknown };
@@ -579,7 +579,7 @@ describe("a plugin's files, read and saved", () => {
     expect(save(params).error).toMatchObject({
       message: "A plugin saves a file only for a command you ran.",
     });
-    running.commanding = 1;
+    running.commands.set("command-1", () => {});
     expect(save(params).result).toEqual({ saved: true });
     // A file's name, never a path.
     expect(saved).toEqual([["main.pdf", "%PDF-1.7", "application/pdf"]]);

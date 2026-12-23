@@ -82,6 +82,9 @@ let viewOpen = false;
 const toView = (message) =>
   viewOpen && notify("vienna/view/message", { view: "kit", message });
 
+/** What the plugin's own worker said, once it's started. */
+let inner = null;
+
 /** Each thing Vienna gives, tried: what it gave, as said in the view. */
 const PROBES = {
   async list() {
@@ -125,20 +128,24 @@ const PROBES = {
     });
     return `greeting: ${settings?.greeting}`;
   },
+  // Started once, however often the view opens: driven by a test, Firefox
+  // now and then never returns from `new Worker` in a worker (it wakes the
+  // new worker's thread, not the one waiting: WaitForIsDebuggerRegistered).
   worker() {
-    return new Promise((resolve, reject) => {
+    inner ??= new Promise((resolve, reject) => {
       const url = URL.createObjectURL(
         new Blob(["onmessage = (e) => postMessage(e.data * 2);"], {
           type: "text/javascript",
         }),
       );
-      const inner = new Worker(url);
-      inner.onmessage = (e) =>
+      const worker = new Worker(url);
+      worker.onmessage = (e) =>
         resolve(`a worker of its own: 21 × 2 = ${e.data}`);
-      inner.onerror = () =>
+      worker.onerror = () =>
         reject(new Error("its own worker wouldn't start"));
-      inner.postMessage(21);
+      worker.postMessage(21);
     });
+    return inner;
   },
 };
 
@@ -158,7 +165,7 @@ function probe() {
 /** Broken by "Break Kit": until it's run afresh. */
 let broken = false;
 
-function answer(method, params) {
+async function answer(method, params) {
   const uri = params?.textDocument?.uri;
   switch (method) {
     case "initialize":
@@ -255,6 +262,9 @@ function answer(method, params) {
         });
         return null;
       }
+      // Slow, as compiling a document to export is: slower than the few
+      // seconds Vienna gives a hover.
+      await new Promise((resolve) => setTimeout(resolve, 3500));
       const text = [...texts.keys()]
         .sort()
         .map((u) => texts.get(u))

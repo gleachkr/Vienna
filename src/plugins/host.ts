@@ -106,8 +106,14 @@ interface Running {
   sandbox: SandboxedPlugin;
   /** Its diagnostics, per file, as last published. */
   diagnostics: Map<string, lsp.Diagnostic[]>;
-  /** Commands the person ran, not yet answered: while any, it may save. */
-  commanding: number;
+  /**
+   * Commands the person ran, not yet answered, by request id: while any,
+   * it may save.
+   */
+  commands: Map<
+    string,
+    (answer: { result?: unknown; error?: unknown }) => void
+  >;
   /** The features it registered since it started, by registration id. */
   registered: Registered;
   /** It, as a server behind the editor's (lsp/proxy.ts). */
@@ -221,8 +227,14 @@ export interface PluginHostOptions {
 }
 
 const REQUEST_TIMEOUT_MS = 3000;
+/**
+ * A command may take far longer (a long document compiled, to export it).
+ * Still limited, so a plugin that never answers can't save ever after.
+ */
+const COMMAND_TIMEOUT_MS = 10 * 60_000;
 
 export class PluginHost {
+  private lastCommand = 0;
   private running: Running[] = [];
   /**
    * Plugins starting (their files downloading, say), not yet running: not
@@ -477,7 +489,7 @@ export class PluginHost {
       client,
       workspace: client.workspace as PluginWorkspace,
       diagnostics: new Map(),
-      commanding: 0,
+      commands: new Map(),
       registered: new Map(),
       backend: null as unknown as Backend,
     };
@@ -598,10 +610,20 @@ export class PluginHost {
   private answering(running: Running, sandbox: SandboxedPlugin): Transport {
     const handlers = new Set<(message: string) => void>();
     sandbox.subscribe((message) => {
-      let value: { id?: unknown; method?: unknown; params?: unknown };
+      let value: {
+        id?: unknown;
+        method?: unknown;
+        params?: unknown;
+        result?: unknown;
+        error?: unknown;
+      };
       try {
         value = JSON.parse(message);
       } catch {
+        return;
+      }
+      if (value.method === undefined && typeof value.id === "string") {
+        running.commands.get(value.id)?.(value);
         return;
       }
       if (value.id === undefined || typeof value.method !== "string") {
@@ -1174,7 +1196,7 @@ export class PluginHost {
     | { result: { saved: true } }
     | { error: { code: number; message: string } } {
     const { name, base64, type } = (params ?? {}) as Record<string, unknown>;
-    if (!running.commanding)
+    if (!running.commands.size)
       return {
         error: {
           code: -32600,
@@ -1280,27 +1302,23 @@ export class PluginHost {
           source: running.loaded.descriptor.title,
           command,
           run: () => {
-            running.commanding++;
             // On the text as it is now, as code actions are asked.
             running.client.sync();
-            running.client
-              .request("workspace/executeCommand", { command, arguments: [] })
-              .catch((error: unknown) =>
-                this.options.say(
-                  i18n.t(
-                    "{title}: {message}",
-                    {
-                      title: running.loaded.descriptor.title,
-                      message: messageOf(error),
-                    },
-                    {
-                      comment:
-                        "A plugin's (or its panel's) name, then what it says or what went wrong.",
-                    },
-                  ),
+            this.execute(running, command).catch((error: unknown) =>
+              this.options.say(
+                i18n.t(
+                  "{title}: {message}",
+                  {
+                    title: running.loaded.descriptor.title,
+                    message: messageOf(error),
+                  },
+                  {
+                    comment:
+                      "A plugin's (or its panel's) name, then what it says or what went wrong.",
+                  },
                 ),
-              )
-              .finally(() => running.commanding--);
+              ),
+            );
           },
         });
       }
@@ -1308,11 +1326,46 @@ export class PluginHost {
     return out;
   }
 
+  /**
+   * Ask a plugin to run a command: not by its client, whose requests all
+   * have the one time limit. Its ids are strings, the client's numbers.
+   */
+  private async execute(running: Running, command: string): Promise<void> {
+    // After what the client has to send first (the text, just synced).
+    await running.client.initializing;
+    const id = `command-${++this.lastCommand}`;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        running.commands.set(id, ({ error }) =>
+          error ? reject(error) : resolve(),
+        );
+        timer = setTimeout(
+          () => reject(new Error("Request timed out")),
+          COMMAND_TIMEOUT_MS,
+        );
+        running.sandbox.send(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id,
+            method: "workspace/executeCommand",
+            params: { command, arguments: [] },
+          }),
+        );
+      });
+    } finally {
+      clearTimeout(timer);
+      running.commands.delete(id);
+    }
+  }
+
   private halt(running: Running): void {
     if (!this.running.includes(running)) return;
     for (const open of this.frames.filter((f) => f.running === running))
       this.closeFrame(open, true);
     this.running = this.running.filter((r) => r !== running);
+    // Its commands end with it: that it stopped is said already.
+    for (const settle of [...running.commands.values()]) settle({});
     const { client, sandbox } = running;
     if (client.connected) {
       client.request("shutdown", null).then(
