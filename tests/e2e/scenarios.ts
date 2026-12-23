@@ -1790,7 +1790,7 @@ export const scenarios: Scenario[] = [
       await page.caret("?c", 1);
       await page.press("Enter", "alt");
       await page.waitFor(
-        "[...document.querySelectorAll('.vienna-menu button')].some(b => b.textContent === 'Fill in the fixed unknowns')",
+        "[...document.querySelectorAll('.vienna-menu button')].some(b => b.textContent === 'Fill in available unknowns')",
         "Aufbau's fill, with a preview",
       );
       const titles = await page.eval<string[]>(
@@ -1798,7 +1798,7 @@ export const scenarios: Scenario[] = [
       );
       const fill = titles.indexOf("Fill in ?c");
       expect(
-        fill > titles.indexOf("Fill in the fixed unknowns"),
+        fill > titles.indexOf("Fill in available unknowns"),
         `Vienna's Fill in after Aufbau's: ${titles.join(", ")}`,
       );
       const below =

@@ -21,9 +21,9 @@
     "i18n:coverage": "bun scripts/i18n-check.ts --coverage"
   },
   "dependencies": {
-    "@aufbau/compiler": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
-    "@aufbau/lsp": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
-    "@aufbau/verifier": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
+    "@aufbau/compiler": "0.0.22",
+    "@aufbau/lsp": "0.0.22",
+    "@aufbau/verifier": "0.0.22",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",

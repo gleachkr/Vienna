@@ -5,9 +5,9 @@
     "": {
       "name": "vienna",
       "dependencies": {
-        "@aufbau/compiler": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
-        "@aufbau/lsp": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
-        "@aufbau/verifier": "0.0.21-canary.20261217T223009Z.112.gbe4170c01f99",
+        "@aufbau/compiler": "0.0.22",
+        "@aufbau/lsp": "0.0.22",
+        "@aufbau/verifier": "0.0.22",
         "@codemirror/autocomplete": "^6.20.4",
         "@codemirror/commands": "^6.11.2",
         "@codemirror/language": "^6.13.1",
@@ -67,13 +67,13 @@
     },
   },
   "packages": {
-    "@aufbau/compiler": ["@aufbau/compiler@0.0.21-canary.20261217T223009Z.112.gbe4170c01f99", "", {}, "sha512-bgiO0n0MyfK0Ddj7JaCB67pfun8aWssJOQeKAyDBNHmSB6V3fLYrFh6HTIKRjxwkiXwa0sYLGmd4RYKamgyjtQ=="],
+    "@aufbau/compiler": ["@aufbau/compiler@0.0.22", "", {}, "sha512-lLGxaEuJwNz6S969DyZYhVWSTgLHjM9Uv7W1miA+hq3oPr34tw9xHTXP7I3n5UudODLNeLOZX1KWlz1s/FbPpg=="],
 
-    "@aufbau/lsp": ["@aufbau/lsp@0.0.21-canary.20261217T223009Z.112.gbe4170c01f99", "", {}, "sha512-beh+j1HS3ZtT+BlB9SQkPX7RW0Hq6GH9gX8P5e6IXPH1YMLUEGUsxUuLRDGuLikbEZR6OeylosTy9Qi24otpRw=="],
+    "@aufbau/lsp": ["@aufbau/lsp@0.0.22", "", {}, "sha512-SCK+ZgwGnKVT656qoNrdJAS88F8jvY3QPjkruHKuXdSRREhNKcZzGCST4BkWRpo51yPU75HeYE59tbwfNi4oTA=="],
 
     "@aufbau/syntax": ["@aufbau/syntax@0.0.8", "", {}, "sha512-Y+clY/1afCc6d3Sk97oihbiU6mA8kJf+SAjqWmRRxJUpynjvJ57+5ff6tDvXUXQq2kYiY1ax2VaHqJ1Egr/tHg=="],
 
-    "@aufbau/verifier": ["@aufbau/verifier@0.0.21-canary.20261217T223009Z.112.gbe4170c01f99", "", {}, "sha512-Y8EIIiJ1hakaLaW/eBHOBrS2xw06c/MC74YsvxTVJ4pIrQHFbWwSB+Z+4DF6hf+RPH87oTK76QZs/5jmluphDg=="],
+    "@aufbau/verifier": ["@aufbau/verifier@0.0.22", "", {}, "sha512-zLZLN1RPKCM8eDEQCKLCAUI2Ks7zbsJoOYpG+7/SDKfjTCsA+HiP3kUTeOLqpYrW8gNowVMtc6k2rJ6ZnBnm3g=="],
 
     "@aufbau/vienna-plugin": ["@aufbau/vienna-plugin@workspace:packages/plugin"],
 
