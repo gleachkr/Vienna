@@ -80,7 +80,10 @@ export class Firefox implements Browser {
       const context = (entry.source as { context?: string } | undefined)
         ?.context;
       const page = context ? this.pages.get(context) : undefined;
-      page?.errors.push(String(entry.text ?? "error"));
+      const text = String(entry.text ?? "error");
+      // A font still downloading as the page is left (NS_BINDING_ABORTED).
+      if (/^downloadable font: .*status=2152398850\b/s.test(text)) return;
+      page?.errors.push(text);
     });
   }
 

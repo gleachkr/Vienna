@@ -20,6 +20,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -30,6 +31,14 @@ jobs:
       # Builds dist/ and runs every end-to-end scenario against it, served
       # under /Vienna/ as Pages serves it. The runner image has both browsers.
       - run: bun run e2e --site
+      # What a scenario that failed (or did, the first time) looked like.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-failures
+          path: tests/e2e/out/**/*-failed.png
+          if-no-files-found: ignore
+          overwrite: true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

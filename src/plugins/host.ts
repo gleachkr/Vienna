@@ -710,7 +710,10 @@ export class PluginHost {
       reply({ result: null });
       this.options.onTokensChanged?.();
     } else if (method === "workspace/applyEdit") {
-      reply({ result: this.applyEdit(running, params) });
+      const result = this.applyEdit(running, params);
+      // The plugin has the text as it now is before the answer: the client
+      // sends what sync() makes once `initializing` settles, a moment on.
+      void running.client.initializing.then(() => reply({ result }));
     } else if (method === "workspace/configuration") {
       const { items } = (params ?? {}) as {
         items?: Array<{ section?: unknown }>;
@@ -762,7 +765,7 @@ export class PluginHost {
     }
     if (!edits.size) return { applied: true };
     this.options.applyEdits(edits);
-    // The plugin has the text its edit made before it hears it was made.
+    // Sent before the answer (request()).
     running.client.sync();
     return { applied: true };
   }

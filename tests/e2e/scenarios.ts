@@ -1704,11 +1704,12 @@ export const scenarios: Scenario[] = [
         "(() => { const l = [...document.querySelectorAll('.cm-line')].find(l => l.textContent.includes('$ b $')); const r = document.createRange(); r.selectNodeContents(l); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); })()",
       );
       for (let i = 0; i < 4; i++) await page.press("Backspace");
-      await page.type("auto?");
-      await page.waitFor(
-        "document.querySelector('.cm-vienna-searching')",
-        "the searching note",
+      // Noticed as it's drawn: it may go again between two looks.
+      await page.eval(
+        "(() => { new MutationObserver(() => { if (document.querySelector('.cm-vienna-searching')) window.__searching = true; }).observe(document.body, { childList: true, subtree: true }); })()",
       );
+      await page.type("auto?");
+      await page.waitFor("window.__searching", "the searching note");
       await page.screenshot(
         `${import.meta.dir}/out/${context.browser}/searching-note.png`,
       );

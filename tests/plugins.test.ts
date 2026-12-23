@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { LSPClient } from "@codemirror/lsp-client";
 import { Text } from "@codemirror/state";
 import { citationsAt, uncited } from "../plugins/citations/citations";
 import { withManifest } from "../src/forge/spec";
@@ -424,7 +425,11 @@ describe("a plugin's edits", () => {
       ],
     },
   };
-  const setUp = (permissions: string[], sent: Text) => {
+  const setUp = (
+    permissions: string[],
+    sent: Text,
+    client: object = { sync() {} },
+  ) => {
     const applied: unknown[] = [];
     const host = new PluginHost("r", {
       project: () => [{ uri, path: "a.auf", currentDoc: () => doc }] as never,
@@ -445,15 +450,21 @@ describe("a plugin's edits", () => {
     const running = {
       loaded: { descriptor: { title: "T", permissions } },
       workspace: { files: [{ uri, doc: sent }] },
-      client: { sync() {} },
+      client,
     };
-    const apply = () =>
-      (
-        host as unknown as {
-          applyEdit(r: unknown, p: unknown): { applied: boolean };
-        }
-      ).applyEdit(running, { edit });
-    return { apply, applied };
+    const inner = host as unknown as {
+      applyEdit(r: unknown, p: unknown): { applied: boolean };
+      request(
+        r: unknown,
+        method: string,
+        p: unknown,
+        reply: (answer: unknown) => void,
+      ): void;
+    };
+    const apply = () => inner.applyEdit(running, { edit });
+    const request = (reply: (answer: unknown) => void) =>
+      inner.request(running, "workspace/applyEdit", { edit }, reply);
+    return { apply, applied, request };
   };
 
   test("a request it got wrong is answered with an error", () => {
@@ -503,6 +514,47 @@ describe("a plugin's edits", () => {
       id: 7,
       error: { code: -32603 },
     });
+  });
+
+  test("are answered once the plugin has the text they made", async () => {
+    // The client as it is: what it sends waits for `initializing`, even
+    // when that's long settled.
+    const sent: string[] = [];
+    let heard: (message: string) => void = () => {};
+    const client = new LSPClient();
+    client.connect({
+      send(message) {
+        const { id, method } = JSON.parse(message);
+        sent.push(method);
+        if (method === "initialize")
+          heard(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id,
+              result: { capabilities: {} },
+            }),
+          );
+      },
+      subscribe(handler) {
+        heard = handler;
+      },
+      unsubscribe() {},
+    });
+    await client.initializing;
+    await Bun.sleep(0);
+    sent.length = 0;
+    const { request } = setUp(["edit"], doc, {
+      initializing: client.initializing,
+      sync: () => client.notification("textDocument/didChange", {}),
+    });
+    const answer = await new Promise((resolve) =>
+      request((said) => {
+        sent.push("the answer");
+        resolve(said);
+      }),
+    );
+    expect(answer).toEqual({ result: { applied: true } });
+    expect(sent).toEqual(["textDocument/didChange", "the answer"]);
   });
 
   test("are applied if it may edit, against the text as it is", () => {

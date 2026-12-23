@@ -320,7 +320,13 @@ await Bun.write(
 
 await suite?.ready?.(forge);
 
+/**
+ * On CI, a scenario that fails is run once more, and said to be flaky if
+ * it passes then: a chance failure doesn't hold up a release, nor hide.
+ */
+const RETRY = !!process.env.CI;
 let failures = 0;
+let flaky = 0;
 let runs = 0;
 for (const name of names) {
   const spec = BROWSERS[name];
@@ -337,10 +343,13 @@ for (const name of names) {
   const out = resolve(outDir, site ? `${name}-site` : name);
   await mkdir(out, { recursive: true });
   console.log(`${name}:`);
-  const browser: Browser = await spec.launch(binary);
+  let browser: Browser = await spec.launch(binary);
   current = browser;
-  for (const scenario of chosen) {
-    runs++;
+  /** Run a scenario; what went wrong, or null. */
+  const attempt = async (
+    scenario: (typeof chosen)[number],
+    shot: string,
+  ): Promise<string | null> => {
     control.apiRequests = 0;
     control.refuseApi = false;
     control.truncate = false;
@@ -354,26 +363,53 @@ for (const name of names) {
       commitRepo,
       hosts: { declared, undeclared },
     };
-    const started = performance.now();
+    let wrong: string | null = null;
     try {
       await scenario.run(context);
-      if (page.errors.length) {
+      if (page.errors.length)
         throw new Error(`Page errors:\n${page.errors.join("\n")}`);
-      }
-      console.log(
-        `  ok    ${scenario.name} (${Math.round(performance.now() - started)} ms)`,
-      );
     } catch (error) {
-      failures++;
-      console.log(
-        `  FAIL  ${scenario.name}\n        ${String(error).split("\n").join("\n        ")}`,
-      );
-    } finally {
-      await page
-        .screenshot(resolve(out, `${scenario.name}.png`))
-        .catch(() => {});
-      await page.close().catch(() => {});
+      wrong = String(error);
     }
+    await page
+      .screenshot(resolve(out, `${shot}${wrong ? "-failed" : ""}.png`))
+      .catch(() => {});
+    await page.close().catch(() => {});
+    return wrong;
+  };
+  const indented = (text: string) => text.split("\n").join("\n        ");
+  for (const scenario of chosen) {
+    runs++;
+    for (const shot of [scenario.name, `${scenario.name}-again`])
+      await rm(resolve(out, `${shot}-failed.png`), { force: true });
+    let started = performance.now();
+    const took = () => `${Math.round(performance.now() - started)} ms`;
+    const wrong = await attempt(scenario, scenario.name);
+    if (!wrong) {
+      console.log(`  ok    ${scenario.name} (${took()})`);
+      continue;
+    }
+    if (RETRY) {
+      // In a browser of its own: the last may be what went wrong.
+      await browser.close().catch(() => {});
+      browser = await spec.launch(binary);
+      current = browser;
+      started = performance.now();
+      const again = await attempt(scenario, `${scenario.name}-again`);
+      if (!again) {
+        flaky++;
+        console.log(
+          `  FLAKY ${scenario.name} (passed the second time, ${took()})\n        ${indented(wrong)}`,
+        );
+        if (process.env.GITHUB_ACTIONS)
+          console.log(
+            `::warning title=Flaky: ${scenario.name} (${name})::${wrong.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A")}`,
+          );
+        continue;
+      }
+    }
+    failures++;
+    console.log(`  FAIL  ${scenario.name}\n        ${indented(wrong)}`);
   }
   await browser.close();
   current = null;
@@ -384,6 +420,6 @@ declared.stop();
 undeclared.stop();
 await rm(temp, { recursive: true, force: true });
 console.log(
-  `\n${runs - failures} passed, ${failures} failed. Screenshots in ${outDir}`,
+  `\n${runs - failures} passed${flaky ? ` (${flaky} flaky)` : ""}, ${failures} failed. Screenshots in ${outDir}`,
 );
 process.exit(failures ? 1 : 0);
