@@ -174,6 +174,7 @@ const KEYS: Record<string, string> = {
   ArrowRight: "\uE014",
   Home: "\uE011",
   Backspace: "",
+  Tab: "\uE004",
   PageDown: "",
 };
 const MODIFIER_KEYS: Record<Modifier, string> = {

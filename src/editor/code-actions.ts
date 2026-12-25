@@ -33,7 +33,12 @@ import { offsetOf } from "../lsp/diagnostics";
 import type { ViennaWorkspace } from "../lsp/workspace";
 import { editsByUri } from "../lsp/workspace-edit";
 import { matchedAt, rank } from "../ui/match";
-import { occurrencesIn, selectUnknown, UNKNOWN_IN_LINE } from "./unknowns";
+import {
+  occurrencesIn,
+  selectPlaceAt,
+  selectUnknown,
+  UNKNOWN_IN_LINE,
+} from "./unknowns";
 
 const QUERY_DELAY_MS = 300;
 /**
@@ -693,7 +698,7 @@ function applyAction(view: EditorView, action: lsp.CodeAction): void {
     });
   }
   // The server's way to put the cursor on the first open goal an action
-  // leaves behind.
+  // leaves behind. Its `?` is selected, as by Tab, so typing replaces it.
   const command = action.command;
   if (command?.command === "aufbau.showOpenGoal") {
     const [uri, range] = (command.arguments ?? []) as [
@@ -702,7 +707,8 @@ function applyAction(view: EditorView, action: lsp.CodeAction): void {
     ];
     if (uri === plugin.uri && range?.start) {
       const at = offsetOf(view.state.doc, range.start);
-      view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+      if (!selectPlaceAt(view, at))
+        view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
     }
   }
 }

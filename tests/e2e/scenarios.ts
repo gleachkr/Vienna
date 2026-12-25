@@ -1757,14 +1757,14 @@ export const scenarios: Scenario[] = [
   },
   {
     // A named unknown takes a cursor at each occurrence in its own proof,
-    // and typing fills them all: by Ctrl-D, or from the suggestions.
+    // and typing fills them all: by Tab, or from the suggestions.
     name: "unknown-cursors",
     async run(context) {
       await open(context, "eq.auf", "fixture/unknowns");
       const { page } = context;
-      // Ctrl-D on the first proof's ?b.
+      // Tab on the first proof's ?b.
       await page.caret("?b", 1);
-      await page.press("d", "ctrl");
+      await page.press("Tab");
       await page.type("s 0");
       await page.waitFor(
         `${lineWith("l1: $ s 0 = s 0 $ by ?")} && ${lineWith("l2: $ s 0 = s 0 $ by ?")}`,
@@ -1812,6 +1812,70 @@ export const scenarios: Scenario[] = [
       await page.waitFor(
         "[...document.querySelectorAll('.cm-line')].filter(l => l.textContent === 'l1: $ s 0 = s 0 $ by ?').length === 2 && ![...document.querySelectorAll('.cm-line')].some(l => l.textContent.includes('?b'))",
         "the third proof's ?b filled",
+      );
+    },
+  },
+  {
+    // Tab and Shift-Tab go between the places to fill in a proof, a named
+    // unknown's every occurrence included; with none left, Tab indents. A
+    // suggestion leaves the first `?` it opens selected.
+    name: "tab-places",
+    async run(context) {
+      await open(context, "eq.auf", "fixture/unknowns");
+      const { page } = context;
+      await page.caret("l1", 1);
+      await page.press("Tab");
+      await page.type("s 0");
+      await page.waitFor(
+        `${lineWith("l1: $ s 0 = s 0 $ by ?")} && ${lineWith("l2: $ s 0 = s 0 $ by ?")}`,
+        "both ?b filled after Tab",
+      );
+      // On to l1's `?`, then l2's, and back.
+      await page.press("Tab");
+      await page.press("Tab");
+      await page.press("Tab", "shift");
+      await page.press("Enter", "alt");
+      await page.waitFor(
+        "document.querySelector('.vienna-menu button')",
+        "the suggestions for a selected ?",
+      );
+      await page.press("Escape");
+      await page.type("refl");
+      await page.press("Escape");
+      await page.waitFor(
+        `${lineWith("l1: $ s 0 = s 0 $ by refl")} && ${lineWith("l2: $ s 0 = s 0 $ by ?")}`,
+        "l1's ? replaced, and l2's left",
+      );
+      // A rule from the suggestions, for l2's `?`: the first goal it opens
+      // is selected, with the new ?b before it on the line.
+      await page.press("Tab");
+      await page.press("Enter", "alt");
+      await page.waitFor(
+        "[...document.querySelectorAll('.vienna-menu button')].some(b => /trans/.test(b.textContent))",
+        "trans among the suggestions",
+      );
+      await page.type("trans");
+      await page.press("Enter");
+      await page.waitFor(
+        lineWith("l2_1: $ s 0 = ?b $ by ?"),
+        "trans applied",
+      );
+      await page.type("refl");
+      await page.press("Escape");
+      await page.press("Tab", "shift");
+      await page.type("s 0");
+      await page.waitFor(
+        `${lineWith("l2_1: $ s 0 = s 0 $ by refl")} && ${lineWith("l2_2: $ s 0 = s 0 $ by ?")}`,
+        "the new goal's ? replaced, and ?b filled in both lines",
+      );
+      // The last proof has a single place; once it's filled, Tab indents.
+      await page.caret("fixed");
+      await page.press("Tab");
+      await page.type("0");
+      await page.press("Tab");
+      await page.waitFor(
+        lineWith("  l1: $ 0 = 0 $ by refl"),
+        "Tab indenting a proof with nothing to fill",
       );
     },
   },

@@ -181,6 +181,7 @@ const MODIFIERS = { alt: 1, ctrl: 2, meta: 4, shift: 8 } as const;
 const NAMED: Record<string, { code: string; keyCode: number }> = {
   Enter: { code: "Enter", keyCode: 13 },
   Escape: { code: "Escape", keyCode: 27 },
+  Tab: { code: "Tab", keyCode: 9 },
   F2: { code: "F2", keyCode: 113 },
   F8: { code: "F8", keyCode: 119 },
   F12: { code: "F12", keyCode: 123 },

@@ -55,7 +55,7 @@ import { occurrences } from "./occurrences";
 import { selectionRanges } from "./selection-ranges";
 import { semanticTokens, type TokenSource } from "./semantic-tokens";
 import { format, renameSymbol } from "./server-edits";
-import { unknownKeymap } from "./unknowns";
+import { placeKeymap } from "./unknowns";
 
 /**
  * A jump to a definition lands mid-screen rather than at the edge, so the
@@ -619,11 +619,11 @@ function aufbauAids(options: FileExtensionsOptions): Extension {
   return [
     aufbauLanguage(),
     // Several cursors at once: Alt-click adds one (Ctrl-click goes to a
-    // definition), and Ctrl-D on a named unknown selects it throughout its
-    // proof (see unknowns.ts).
+    // definition). Tab selects a named unknown throughout its proof (see
+    // unknowns.ts).
     EditorState.allowMultipleSelections.of(true),
     EditorView.clickAddsSelectionRange.of((event) => event.altKey),
-    unknownKeymap,
+    placeKeymap,
     keymap.of([
       // Aufbau's "implementation" of a theorem is its proof block.
       { key: "Mod-F12", run: jumpToImplementation, preventDefault: true },
