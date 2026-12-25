@@ -45,9 +45,11 @@ export interface PluginJson {
 /**
  * `edit`: its `workspace/applyEdit` changes files directly (else its
  * edits are offered as suggestions). `cache`: it may keep files in this
- * browser between visits (`vienna/cache/put`).
+ * browser between visits (`vienna/cache/put`). `git`: it sees the
+ * repository's branches, tags and history, opens them, and sets the
+ * person's edits aside (`vienna/git/…`); it can't commit.
  */
-export type Permission = "edit" | "cache";
+export type Permission = "edit" | "cache" | "git";
 
 export interface FrameJson {
   /** Named in `vienna/panel/…` and `vienna/view/…` messages. */

@@ -206,6 +206,19 @@ export class PluginDialog {
         );
         item.append(edits);
       }
+      if (descriptor.permissions.includes("git")) {
+        const git = document.createElement("span");
+        git.className = "plugin-detail";
+        git.textContent = i18n.t(
+          "Sees this repository's branches, tags and history, opens them, and sets your edits aside when you ask.",
+          {},
+          {
+            comment:
+              "What a plugin may do. Setting edits aside: stashing them, in git's terms.",
+          },
+        );
+        item.append(git);
+      }
       if (running) {
         const state = document.createElement("span");
         state.className = "plugin-detail";

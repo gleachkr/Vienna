@@ -227,7 +227,7 @@ export interface LanguageSpec {
 }
 
 /** The permissions a plugin may ask for. */
-export const PERMISSIONS = ["edit", "cache"] as const;
+export const PERMISSIONS = ["edit", "cache", "git"] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** A panel a plugin declares: shown on the right, drawn by `main`. */

@@ -195,7 +195,7 @@ export const github: Reader = {
 const GITLAB_MAX_PAGES = 100;
 
 /** The next page's URL, if it's on the same host (the token goes too). */
-function nextLink(response: Response, base: string): string | null {
+export function nextLink(response: Response, base: string): string | null {
   const link = response.headers.get("link") ?? "";
   const match = link.match(/<([^>]+)>;\s*rel="next"/);
   if (!match) return null;

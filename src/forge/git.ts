@@ -28,6 +28,7 @@ import {
   snapshotOf,
   type TreeFile,
 } from "./readers";
+import type { Refs } from "./refs";
 import { originOf, type RepoSpec } from "./spec";
 
 // isomorphic-git expects Node's Buffer as a global.
@@ -51,15 +52,10 @@ function headersFor(host: string): Record<string, string> {
 /** Clones made this session, by commit, for reading contents. */
 const clones = new Map<string, MemoryFS>();
 
-async function resolve(spec: RepoSpec): Promise<{
-  ref: string;
-  fetchRef: string;
-  commit: string;
-  branch: boolean;
-}> {
-  let refs: Awaited<ReturnType<typeof isogit.listServerRefs>>;
+/** Every ref the server has. */
+async function serverRefs(spec: RepoSpec) {
   try {
-    refs = await isogit.listServerRefs({
+    return await isogit.listServerRefs({
       http,
       url: urlOf(spec),
       headers: headersFor(spec.host),
@@ -69,6 +65,34 @@ async function resolve(spec: RepoSpec): Promise<{
   } catch (error) {
     throw explain(error, spec);
   }
+}
+
+/** The server's branches and tags. */
+export async function gitRefs(spec: RepoSpec): Promise<Refs> {
+  const refs = await serverRefs(spec);
+  const under = (prefix: string) =>
+    refs
+      .filter((r) => r.ref.startsWith(prefix))
+      .map((r) => ({
+        name: r.ref.slice(prefix.length),
+        commit: r.peeled ?? r.oid,
+      }));
+  const head = refs.find((r) => r.ref === "HEAD")?.target ?? "";
+  return {
+    branches: under("refs/heads/"),
+    tags: under("refs/tags/"),
+    default: head.replace(/^refs\/heads\//, ""),
+    truncated: false,
+  };
+}
+
+async function resolve(spec: RepoSpec): Promise<{
+  ref: string;
+  fetchRef: string;
+  commit: string;
+  branch: boolean;
+}> {
+  const refs = await serverRefs(spec);
   const find = (name: string) => refs.find((r) => r.ref === name);
   if (!spec.ref) {
     const head = find("HEAD");

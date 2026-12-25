@@ -112,11 +112,75 @@ export function blobSha(content: Buffer): string {
     .digest("hex");
 }
 
-/** A mirrored repository: its name and its folder. */
+/**
+ * A mirrored repository: its name and its folder, at a branch. Its own
+ * branch is `local`; another is made by committing to it
+ * (`commitToMirror("github.com/o/r@branch", …)`), and holds the folder's
+ * files with those over them.
+ */
 interface Repo {
   name: string;
   root: string;
+  branch: string;
 }
+const LOCAL = "local";
+const keyOf = (repo: Repo) =>
+  repo.branch === LOCAL ? repo.name : `${repo.name}@${repo.branch}`;
+
+/** A repository's branches, its own first. */
+function branchesOf(repo: Repo): string[] {
+  const prefix = `${repo.name}@`;
+  const made = [...overlays.keys()].filter((key) => key.startsWith(prefix));
+  return [LOCAL, ...made.map((key) => key.slice(prefix.length))];
+}
+
+/**
+ * The repository at a branch or commit; null for part of a branch's name
+ * (`feature` of `feature/x`), which git allows no branch to have. Anything
+ * else is its own branch, whatever it's called.
+ */
+async function at(repo: Repo, ref: string): Promise<Repo | null> {
+  const branches = branchesOf(repo);
+  for (const branch of branches)
+    if (branch === ref || (await listing({ ...repo, branch })).commit === ref)
+      return { ...repo, branch };
+  return branches.some((branch) => branch.startsWith(`${ref}/`))
+    ? null
+    : { ...repo, branch: LOCAL };
+}
+
+/** The refs and history a forge would give, each in its own dialect. */
+async function history(repo: Repo) {
+  const heads = await Promise.all(
+    branchesOf(repo).map(async (branch) => ({
+      name: branch,
+      commit: (await listing({ ...repo, branch })).commit,
+    })),
+  );
+  const [first] = heads as [{ name: string; commit: string }];
+  const head = heads.find((h) => h.name === repo.branch) ?? first;
+  const commit = (id: string, subject: string, ...parents: string[]) => ({
+    id,
+    subject,
+    parents,
+  });
+  return {
+    heads,
+    tags: [{ name: "v1", commit: first.commit }],
+    // A commit on each branch, from one they share.
+    log: [
+      commit(
+        head.commit,
+        head === first ? "Go on" : `Work on ${head.name}`,
+        SHARED,
+      ),
+      commit(SHARED, "Start"),
+    ],
+  };
+}
+/** The commit every branch is from; its files are the own branch's. */
+const SHARED = "5".repeat(40);
+const AUTHOR = { name: "Tester", date: "2026-12-01T12:00:00Z" };
 
 /**
  * Files committed through the mirror, per mirrored name, over the folder's
@@ -141,7 +205,7 @@ export function commitToMirror(
 }
 
 async function contentOf(repo: Repo, path: string): Promise<Buffer | null> {
-  const committed = overlays.get(repo.name)?.get(path);
+  const committed = overlays.get(keyOf(repo))?.get(path);
   if (committed) return committed;
   // Nothing under a dot: a checkout's .git, a secret in .env.
   if (hidden(path)) return null;
@@ -157,7 +221,7 @@ async function contentOf(repo: Repo, path: string): Promise<Buffer | null> {
 async function listing(repo: Repo) {
   const tree = [];
   const paths = new Set(await listedFiles(repo.root));
-  for (const path of overlays.get(repo.name)?.keys() ?? []) paths.add(path);
+  for (const path of overlays.get(keyOf(repo))?.keys() ?? []) paths.add(path);
   for (const path of [...paths].sort()) {
     const content = await contentOf(repo, path);
     if (!content) continue;
@@ -245,7 +309,7 @@ async function route(
     const root = mirrors.get(name);
     if (!root) return undefined;
     if (options.privateRepos?.has(name) && !signedIn) return null;
-    return { name, root };
+    return { name, root, branch: LOCAL };
   };
   const hostMirrored = [...mirrors.keys()].some((name) =>
     name.startsWith(`${repoHost(host)}/`),
@@ -300,13 +364,35 @@ async function route(
           default_branch: "local",
           permissions: { push: signedIn },
         });
-      const { tree, commit } = await listing(repo);
-      if (parts[3] === "commits") return new Response(commit);
-      if (parts[3] === "branches") {
-        return parts[4] === "local"
-          ? json({ name: "local", commit: { sha: commit } })
-          : notFound();
+      if (parts[3] === "branches" || parts[3] === "tags") {
+        const { heads, tags } = await history(repo);
+        const all = (parts[3] === "tags" ? tags : heads).map((h) => ({
+          name: h.name,
+          commit: { sha: h.commit },
+        }));
+        if (parts.length === 4) return json(all);
+        const one = all.find((h) => h.name === parts[4]);
+        return one ? json(one) : notFound();
       }
+      const ref =
+        url.searchParams.get("sha") ??
+        url.searchParams.get("ref") ??
+        (parts[3] === "commits" || parts[4] === "trees"
+          ? parts.slice(parts[3] === "commits" ? 4 : 5).join("/")
+          : LOCAL);
+      const here = await at(repo, ref);
+      if (!here) return notFound();
+      const { tree, commit } = await listing(here);
+      if (parts[3] === "commits" && parts.length === 4)
+        return json(
+          (await history(here)).log.map(({ id, subject, parents }) => ({
+            sha: id,
+            parents: parents.map((sha) => ({ sha })),
+            commit: { message: `${subject}\n\nMore.`, author: AUTHOR },
+          })),
+        );
+      if (parts[3] === "commits")
+        return new Response(ref === SHARED ? SHARED : commit);
       if (parts[3] === "contents") {
         const entry = tree.find((t) => t.path === parts.slice(4).join("/"));
         return entry
@@ -317,8 +403,14 @@ async function route(
         return json({ sha: commit, truncated: false, tree });
       }
       if (parts[3] === "git" && parts[4] === "blobs") {
-        const entry = tree.find((t) => t.sha === parts[5]);
-        return entry ? fileResponse(repo, entry.path) : notFound();
+        for (const branch of branchesOf(repo)) {
+          const on = { ...repo, branch };
+          const entry = (await listing(on)).tree.find(
+            (t) => t.sha === parts[5],
+          );
+          if (entry) return fileResponse(on, entry.path);
+        }
+        return notFound();
       }
       return notFound();
     }
@@ -327,7 +419,10 @@ async function route(
       // The raw host takes no token, so private files aren't served.
       if (repo === null) return notFound();
       if (!repo) return upstream();
-      return fileResponse(repo, parts.slice(3).join("/"));
+      return fileResponse(
+        (await at(repo, parts[2] ?? "")) ?? repo,
+        parts.slice(3).join("/"),
+      );
     }
     return upstream();
   }
@@ -340,7 +435,17 @@ async function route(
     if (!repo) return upstream();
     const rest = parts.slice(4);
     if (!rest.length) return json({ default_branch: "local" });
-    const { tree, commit } = await listing(repo);
+    const posted =
+      request.method === "POST" ? await request.clone().json() : null;
+    const here = await at(
+      repo,
+      posted?.branch ??
+        url.searchParams.get("ref") ??
+        url.searchParams.get("ref_name") ??
+        (rest[1] === "commits" ? (rest[2] ?? LOCAL) : LOCAL),
+    );
+    if (!here) return notFound();
+    const { tree, commit } = await listing(here);
     if (
       rest[0] === "repository" &&
       rest[1] === "commits" &&
@@ -380,12 +485,30 @@ async function route(
       return json({ id: (await listing(repo)).commit }, { status: 201 });
     }
     if (rest[0] === "repository" && rest[1] === "commits") {
-      return json({ id: commit });
+      if (rest.length > 2) return json({ id: commit });
+      return json(
+        (await history(here)).log.map(({ id, subject, parents }) => ({
+          id,
+          parent_ids: parents,
+          title: subject,
+          author_name: AUTHOR.name,
+          authored_date: AUTHOR.date,
+        })),
+      );
     }
-    if (rest[0] === "repository" && rest[1] === "branches") {
-      return rest[2] === "local"
-        ? json({ name: "local", commit: { id: commit }, can_push: signedIn })
-        : notFound();
+    if (
+      rest[0] === "repository" &&
+      (rest[1] === "branches" || rest[1] === "tags")
+    ) {
+      const { heads, tags } = await history(repo);
+      const all = (rest[1] === "tags" ? tags : heads).map((h) => ({
+        name: h.name,
+        commit: { id: h.commit },
+        can_push: signedIn,
+      }));
+      if (rest.length === 2) return json(all);
+      const one = all.find((h) => h.name === rest[2]);
+      return one ? json(one) : notFound();
     }
     if (
       rest[0] === "repository" &&
@@ -414,7 +537,7 @@ async function route(
       rest[1] === "files" &&
       rest[3] === "raw"
     ) {
-      return fileResponse(repo, rest[2] as string);
+      return fileResponse(here, rest[2] as string);
     }
     return notFound();
   }
@@ -431,7 +554,14 @@ async function route(
         default_branch: "local",
         permissions: { push: signedIn },
       });
-    const { tree, commit } = await listing(repo);
+    const here = await at(
+      repo,
+      url.searchParams.get("sha") ??
+        url.searchParams.get("ref") ??
+        (rest[1] === "trees" ? (rest[2] ?? LOCAL) : LOCAL),
+    );
+    if (!here) return notFound();
+    const { tree } = await listing(here);
     if (rest[0] === "contents" && request.method === "POST") {
       if (!signedIn) return new Response("Unauthorized", { status: 401 });
       const body = await request.json();
@@ -452,11 +582,23 @@ async function route(
         { status: 201 },
       );
     }
-    if (rest[0] === "commits") return json([{ sha: commit }]);
-    if (rest[0] === "branches") {
-      return rest[1] === "local"
-        ? json({ name: "local", commit: { id: commit } })
-        : notFound();
+    if (rest[0] === "commits")
+      return json(
+        (await history(here)).log.map(({ id, subject, parents }) => ({
+          sha: id,
+          parents: parents.map((sha) => ({ sha })),
+          commit: { message: subject, author: AUTHOR },
+        })),
+      );
+    if (rest[0] === "branches" || rest[0] === "tags") {
+      const { heads, tags } = await history(repo);
+      const all =
+        rest[0] === "tags"
+          ? tags.map((t) => ({ name: t.name, commit: { sha: t.commit } }))
+          : heads.map((h) => ({ name: h.name, commit: { id: h.commit } }));
+      if (rest.length === 1) return json(all);
+      const one = all.find((h) => h.name === rest[1]);
+      return one ? json(one) : notFound();
     }
     if (rest[0] === "contents") {
       const entry = tree.find((t) => t.path === rest.slice(1).join("/"));
@@ -465,7 +607,7 @@ async function route(
     if (rest[0] === "git" && rest[1] === "trees") {
       return json({ tree, truncated: false, total_count: tree.length });
     }
-    if (rest[0] === "raw") return fileResponse(repo, rest.slice(1).join("/"));
+    if (rest[0] === "raw") return fileResponse(here, rest.slice(1).join("/"));
     return notFound();
   }
 
@@ -544,9 +686,11 @@ async function githubGraphql(
       data: { createCommitOnBranch: null },
       errors: [{ type, message }],
     });
-  if (input.branch?.branchName !== "local")
+  const branch = String(input.branch?.branchName);
+  if (!branchesOf(repo).includes(branch))
     return error('A ref named "refs/heads/x" does not exist.', "NOT_FOUND");
-  const { commit } = await listing(repo);
+  const here = { ...repo, branch };
+  const { commit } = await listing(here);
   if (input.expectedHeadOid !== commit) {
     return error(
       `Expected branch to point to "${input.expectedHeadOid}" but it did not. Pull and try again.`,
@@ -559,8 +703,8 @@ async function githubGraphql(
       addition.contents,
       "base64",
     ).toString();
-  commitToMirror(repo.name, files);
-  const oid = (await listing(repo)).commit;
+  commitToMirror(keyOf(here), files);
+  const oid = (await listing(here)).commit;
   return json({ data: { createCommitOnBranch: { commit: { oid } } } });
 }
 

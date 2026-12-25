@@ -11,7 +11,11 @@ import {
 } from "./page";
 import { makeTemp, shutDown } from "./profiles";
 
-type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
+type Pending = {
+  resolve: (v: unknown) => void;
+  reject: (e: Error) => void;
+  sessionId?: string;
+};
 type Listener = (params: Record<string, unknown>, sessionId?: string) => void;
 
 class Connection {
@@ -29,6 +33,13 @@ class Connection {
         if (msg.error) waiter.reject(new Error(msg.error.message));
         else waiter.resolve(msg.result);
       } else if (msg.method) {
+        // A frame gone (its page left, say) answers nothing it was asked.
+        if (msg.method === "Target.detachedFromTarget")
+          for (const [id, waiter] of this.pending)
+            if (waiter.sessionId === msg.params.sessionId) {
+              this.pending.delete(id);
+              waiter.reject(new Error("The frame asked is gone."));
+            }
         for (const listener of this.listeners.get(msg.method) ?? []) {
           listener(msg.params, msg.sessionId);
         }
@@ -47,6 +58,7 @@ class Connection {
       this.pending.set(id, {
         resolve: resolve as (v: unknown) => void,
         reject,
+        sessionId,
       }),
     );
   }
@@ -59,6 +71,24 @@ class Connection {
     }
     set.add(listener);
     return () => set.delete(listener);
+  }
+}
+
+/** How long a frame has to answer, in milliseconds. */
+const FRAME_ANSWERS = 10_000;
+
+async function within<T>(answer: Promise<T>, limit: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("The frame asked didn't answer.")),
+      limit,
+    );
+  });
+  try {
+    return await Promise.race([answer, late]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -289,7 +319,7 @@ class ChromiumPage extends Page {
         { targetId: target.targetId, flatten: true },
       );
       try {
-        const result = await this.connection.send<{
+        const asked = this.connection.send<{
           result: { value?: T };
           exceptionDetails?: { text?: string };
         }>(
@@ -297,6 +327,9 @@ class ChromiumPage extends Page {
           { expression, awaitPromise: true, returnByValue: true },
           sessionId,
         );
+        // Nor does a frame whose page was left for another, and kept
+        // frozen for going back to; nothing says so.
+        const result = await within(asked, FRAME_ANSWERS);
         if (result.exceptionDetails)
           throw new Error(
             result.exceptionDetails.text ?? "evaluation failed",

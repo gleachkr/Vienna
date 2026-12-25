@@ -23,6 +23,7 @@ export const REGISTERABLE: Record<string, keyof lsp.ServerCapabilities> = {
   "workspace/symbol": "workspaceSymbolProvider",
   "textDocument/documentSymbol": "documentSymbolProvider",
   "textDocument/signatureHelp": "signatureHelpProvider",
+  "workspace/executeCommand": "executeCommandProvider",
 };
 
 /**

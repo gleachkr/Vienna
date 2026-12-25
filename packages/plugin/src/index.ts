@@ -14,6 +14,10 @@ export {
 } from "./plugin-json";
 export type {
   FromVienna,
+  GitCommit,
+  GitHead,
+  GitRefs,
+  GitStash,
   Requests,
   ToVienna,
   Uri,

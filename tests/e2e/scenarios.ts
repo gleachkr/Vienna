@@ -2670,6 +2670,332 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    // The Git plugin, in its panel: branches (one with a slash in its
+    // name), tags and history, each opened by a click, the panel coming
+    // back with it; edits stashed on one branch and put back on another,
+    // then committed there; a stash deleted once confirmed; and the
+    // forge's page for merging, by the panel and by the palette.
+    name: "git-panel",
+    async run(context) {
+      const { page } = context;
+      const PANEL = ".plugin-panel-frame";
+      const until = async (
+        test: (text: string) => boolean,
+        what: string,
+      ): Promise<void> => {
+        const start = Date.now();
+        for (;;) {
+          // A page opening another branch can't be asked; ask again.
+          const text = await page.frameText("main").catch(() => null);
+          if (text !== null && test(text)) return;
+          if (Date.now() - start > 30_000)
+            throw new Error(
+              `Timed out waiting for ${what} (the panel shows ${text})`,
+            );
+          await Bun.sleep(100);
+        }
+      };
+      /** Click a button in the panel, by its text. */
+      const click = async (label: string, tries = 5): Promise<void> => {
+        const found = await page.inFrames<boolean>((text: string) => {
+          for (const b of document.querySelectorAll("[data-e2e]"))
+            b.removeAttribute("data-e2e");
+          const button = [...document.querySelectorAll("button")].find(
+            (b) => b.textContent === text,
+          );
+          button?.setAttribute("data-e2e", "");
+          button?.scrollIntoView({ block: "center" });
+          return !!button;
+        }, label);
+        expect(found.includes(true), `a button "${label}" in the panel`);
+        try {
+          await page.clickInFrame(PANEL, "[data-e2e]");
+        } catch (error) {
+          // Redrawn since it was found (the history, after a commit), and
+          // so not clicked.
+          if (tries <= 1 || !String(error).includes("Couldn't find"))
+            throw error;
+          await click(label, tries - 1);
+        }
+      };
+      /** Show the panel, once the plugin has started and offers it. */
+      const panel = async () => {
+        const start = Date.now();
+        for (;;) {
+          await page.press("k", "ctrl");
+          await page.type("Show Git");
+          if (
+            await page.eval<boolean>(
+              "[...document.querySelectorAll('#palette li')].some(li => li.textContent.startsWith('Show Git'))",
+            )
+          )
+            break;
+          await page.press("Escape");
+          expect(
+            Date.now() - start < 30_000,
+            "the plugin to offer its panel",
+          );
+          await Bun.sleep(100);
+        }
+        await page.press("Enter");
+        await page.waitFor(
+          "!document.querySelector('#plugin-panel').hidden",
+          "the panel",
+        );
+      };
+      const at = (ref: string) =>
+        page.waitFor(
+          `document.querySelector('#repo-ref').textContent.startsWith(${JSON.stringify(ref)}) && ${SETTLED}`,
+          `${ref}, open`,
+        );
+      const edit = async (text: string) => {
+        await page.click({ text: "main_s" });
+        await page.press("Home");
+        await page.type(text);
+        await page.press("Enter");
+        await page.waitFor(lineWith(text), "the edit");
+      };
+      const main = await Bun.file(
+        `${import.meta.dir}/../fixtures/multi/main.auf`,
+      ).text();
+      const feature = {
+        "main.auf": main.replace("main_s", "-- on the feature\nmain_s"),
+      };
+      await page.goto(context.base);
+      await page.eval(
+        `(() => { localStorage.setItem('vienna:accounts', JSON.stringify({ 'github.com': { host: 'github.com', user: 'tester', token: 'mock-token' } })); return true; })()`,
+      );
+      commitToMirror("github.com/fixture/refs@feature/x", feature);
+
+      await open(context, "main.auf", "fixture/refs");
+      await allowPlugins(page, ["Sees this repository's branches, tags"]);
+      await panel();
+      await until(
+        (t) =>
+          t.includes("feature/xWork on feature/x") &&
+          t.includes("Start") &&
+          t.includes("v1Go on") &&
+          !t.includes("request on") &&
+          !t.includes("edited file"),
+        "the tree, its branches and tags",
+      );
+
+      // Edited, stashed: the file is as it was.
+      await edit("-- set aside");
+      await until((t) => t.includes("1 edited file"), "the edit counted");
+      await click("Stashes");
+      await page.clickInFrame(PANEL, "input");
+      await page.type("half done");
+      await click("Stash");
+      await until(
+        (t) =>
+          t.includes("half done1 file, from local") &&
+          !t.includes("edited") &&
+          t.includes("v1Go on"),
+        "the stash, the panel back",
+      );
+      await at("local");
+      expect(
+        !(await page.eval<boolean>(lineWith("-- set aside"))),
+        "the edit should be gone from the branch",
+      );
+
+      // Another branch: its own text and history, and the panel again.
+      await click("feature/x");
+      await at("feature/x");
+      await page.waitFor(lineWith("-- on the feature"), "the branch's text");
+      expect(
+        (await page.eval<string>("location.hash")) ===
+          "#fixture/refs@feature/x/-/main.auf",
+        "the address names the branch",
+      );
+      await until(
+        (t) => t.includes("request on") && t.includes("v1Go on"),
+        "the tree again, on that branch",
+      );
+
+      // An edit there refuses the stash, which stays; undone, it's taken.
+      await click("Stashes (1)");
+      await edit("-- in the way");
+      await until((t) => t.includes("1 edited file"), "that edit counted");
+      await click("Put back");
+      await until(
+        (t) => t.includes("main.auf has edits here too"),
+        "the stash refused",
+      );
+      await page.click({ text: "-- in the way" });
+      await page.press("z", "ctrl");
+      for (let i = 0; i < 20; i++) {
+        if (!(await page.eval<boolean>(lineWith("-- in the way")))) break;
+        await page.press("z", "ctrl");
+      }
+      await until((t) => !t.includes("edited file"), "that edit undone");
+      await click("Put back");
+      await page.waitFor(lineWith("-- set aside"), "the stash put back");
+      await at("feature/x");
+      await until(
+        (t) =>
+          t.includes("1 edited file") &&
+          !t.includes("half done") &&
+          t.includes("v1Go on"),
+        "the edit on this branch, the stash gone",
+      );
+      // The branches' texts differ, so it's an edit to a changed file.
+      const note = await page.eval<string>(
+        "document.querySelector('#status .status-note')?.textContent ?? ''",
+      );
+      expect(
+        /^main\.auf changed on GitHub after you edited it/.test(note),
+        `the conflict should be said: ${note}`,
+      );
+
+      // Stashed again, and deleted: only once confirmed.
+      await click("Stashes");
+      await click("Stash");
+      await until(
+        (t) => t.includes("1 file, from feature/x") && t.includes("v1Go on"),
+        "the stash, unnamed",
+      );
+      await click("Stashes (1)");
+      const asked = "document.querySelector('dialog.confirm')?.open === true";
+      await click("Delete…");
+      await page.waitFor(asked, "a question first");
+      await page.press("Enter");
+      await page.waitFor(`!(${asked})`, "Cancel, chosen by default");
+      await until((t) => t.includes("from feature/x"), "the stash still");
+      // Chromium keeps clicks from the panel's frame (another origin's) for
+      // a moment after a modal dialog closes. Again until it takes.
+      for (let tries = 1; ; tries++) {
+        await click("Delete…");
+        try {
+          await page.waitFor(asked, "the question again", 500);
+          break;
+        } catch (error) {
+          if (tries >= 10) throw error;
+        }
+      }
+      await page.click({ selector: "dialog.confirm button.primary" });
+      await until((t) => !t.includes("from feature/x"), "the stash deleted");
+
+      // Vienna's own commit goes to the branch open, and its history says.
+      await edit("-- committed to the branch");
+      await page.waitFor(
+        `document.querySelector('#status [data-action=commit]') && ${SETTLED}`,
+        "the edit counted, and checked",
+      );
+      await page.click({ selector: "#status [data-action=commit]" });
+      await page.waitFor(
+        "document.querySelector('.commit textarea')",
+        "the commit form",
+      );
+      await page.click({ selector: ".commit button.primary" });
+      await page.waitFor(
+        "/^Committed 1 file to feature\\/x/.test(document.querySelector('#status .status-note')?.textContent ?? '')",
+        "the commit, to the branch",
+      );
+      await until(
+        (t) =>
+          !t.includes("edited file") &&
+          t.split("Work on feature/x").length === 3,
+        "no edits left, and the new commit in the tree",
+      );
+
+      // A commit that's no branch's last: no branch.
+      await click("History");
+      await click("Start");
+      await until(
+        (t) =>
+          t.includes("Not a branch, so it can't take a commit") &&
+          t.includes("v1Go on"),
+        "a commit open",
+      );
+      await page.waitFor(
+        "/^[0-9a-f]{7}$/.test(document.querySelector('#repo-ref').textContent)",
+        "its id, short, in the header",
+      );
+      // A branch's last commit opens the branch.
+      await click("Work on feature/x");
+      await at("feature/x");
+      await until(
+        (t) => t.includes("request on") && t.includes("v1Go on"),
+        "the panel, all of it",
+      );
+
+      // The forge's page for merging.
+      const catching =
+        "(() => { window.__opened = []; window.open = (url) => { window.__opened.push(url); return {}; }; return true; })()";
+      const opened = (url: string) =>
+        page.waitFor(
+          `window.__opened.at(-1) === ${JSON.stringify(url)}`,
+          `${url}, opened`,
+        );
+      await page.eval(catching);
+      await click("Open a pull request on GitHub…");
+      await opened(
+        "https://github.com/fixture/refs/compare/feature/x?expand=1",
+      );
+      await page.eval("(() => { window.__opened = []; return true; })()");
+      await page.press("k", "ctrl");
+      await page.waitFor(
+        "!document.querySelector('#palette').hidden",
+        "the palette",
+      );
+      await page.type("Open a pull request");
+      await page.press("Enter");
+      await opened(
+        "https://github.com/fixture/refs/compare/feature/x?expand=1",
+      );
+
+      // The other forges, and a git server, which has less to say.
+      for (const [repo, home, says, url] of [
+        [
+          "gitlab.com/fixture/refs",
+          "local",
+          "Open a merge request on GitLab…",
+          "https://gitlab.com/fixture/refs/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2Fx",
+        ],
+        [
+          "codeberg.org/fixture/refs",
+          "local",
+          "Open a pull request on Codeberg…",
+          "https://codeberg.org/fixture/refs/compare/feature/x",
+        ],
+        ["git.example.org/fixture/refs.git", "main", null, null],
+      ] as const) {
+        const forge = repo.replace(/\/.*/, "");
+        if (url) commitToMirror(`${forge}/fixture/refs@feature/x`, feature);
+        await open(context, "main.auf", repo);
+        await allowPlugins(page, []);
+        await panel();
+        await until(
+          (t) =>
+            url
+              ? t.includes("feature/xWork on feature/x") &&
+                t.includes("Go on")
+              : t.includes(`BranchesStashes${home}feature/x`),
+          `${repo}: the branches`,
+        );
+        await click("feature/x");
+        await at("feature/x");
+        if (url) {
+          await until(
+            (t) => t.includes(says) && t.includes("v1Go on"),
+            `${repo}: the branch's tree`,
+          );
+          await page.eval(catching);
+          await click(says);
+          await opened(url);
+        } else
+          await until(
+            (t) =>
+              t.includes("can't read a plain git server's history") &&
+              !t.includes("request on"),
+            `${repo}: what it can't say`,
+          );
+      }
+    },
+  },
+  {
     // The Fitch plugin, over forallx: Calgary: the proof at the caret as
     // Carnap's Fitch text, its subproofs worked out from the sequents,
     // following the caret, going to a step clicked, and marking a step

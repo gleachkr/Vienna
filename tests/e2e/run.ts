@@ -221,6 +221,9 @@ for (const command of [
   ],
 ])
   Bun.spawnSync(["git", ...command], { cwd: ownRepo });
+// And one naming the Git plugin: committed, for a git server, once the
+// server is up and its address written.
+const refsRepo = await gitRepository(resolve(temp, "refs"));
 // And one whose own plugin declares a file type, `.note`.
 const typesRepo = resolve(temp, "types");
 await cp(resolve(import.meta.dir, "../fixtures/types"), typesRepo, {
@@ -286,6 +289,10 @@ const server = await startServer({
       `fixture/own=${ownRepo}`,
       `gitlab.com/fixture/own=${ownRepo}`,
       `git.example.org/fixture/own.git=${ownRepo}`,
+      ...["", "gitlab.com/", "codeberg.org/"].map(
+        (host) => `${host}fixture/refs=${refsRepo}`,
+      ),
+      `git.example.org/fixture/refs.git=${refsRepo}`,
       `fixture/types=${typesRepo}`,
       `fixture/kit=${kitRepo}`,
       `fixture/network=${networkRepo}`,
@@ -322,6 +329,19 @@ await Bun.write(
   resolve(fitchRepo, "vienna.toml"),
   `[plugins.fitch]\nurl = "${new URL("plugins/fitch/", base).href}"\n`,
 );
+await Bun.write(
+  resolve(refsRepo, "vienna.toml"),
+  `[plugins.git]\nurl = "${new URL("plugins/git/", base).href}"\n`,
+);
+for (const command of [
+  ["add", "."],
+  [
+    ...["-c", "user.name=Vienna", "-c", "user.email=vienna@example.invalid"],
+    ...["commit", "-q", "-m", "plugin"],
+  ],
+  ["branch", "feature/x"],
+])
+  Bun.spawnSync(["git", ...command], { cwd: refsRepo });
 await Bun.write(
   resolve(wasmRepo, "vienna.toml"),
   `[plugins.wasm]\nurl = "${forge("fixture/wasm/main/plugin/")}"\n`,

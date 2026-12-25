@@ -26,6 +26,7 @@ import { encodePath } from "./forge/http";
 import { fileIn, type RepoSnapshot, type TreeFile } from "./forge/readers";
 import { installUrl, type Source } from "./forge/source";
 import { isProofFile } from "./forge/spec";
+import { gitRequests } from "./git";
 import { i18n } from "./i18n";
 import {
   altKey,
@@ -100,6 +101,8 @@ const OUTLINE_KEY = "vienna:outline-hidden";
 const SEARCH_LIMIT = 100;
 /** Whether a plugin's view goes beside the editor rather than in its place. */
 const SPLIT_KEY = "vienna:view-split";
+/** The plugin panel to open again once the page has opened afresh. */
+const PANEL_KEY = "vienna:panel";
 /** Where there's room for a view and the editor side by side. */
 const SPLIT_FITS = window.matchMedia("(min-width: 900px)");
 /** Set by "Reload from …" so the next load skips saved listings. */
@@ -329,7 +332,11 @@ export class App {
       : source.commits
         ? ""
         : ` · ${i18n.t("read-only")}`;
-    this.dom.ref.replaceChildren(snapshot.ref, note);
+    // A commit's, as short as git gives it.
+    const ref = /^[0-9a-f]{40}$/.test(snapshot.ref)
+      ? snapshot.ref.slice(0, 7)
+      : snapshot.ref;
+    this.dom.ref.replaceChildren(ref, note);
     if (savedBecause) {
       const saved = document.createElement("span");
       saved.className = "saved-copy";
@@ -377,7 +384,10 @@ export class App {
     const edits = new Edits(
       source,
       (path) => this.workspace?.byPath(path)?.currentDoc() ?? null,
-      () => this.queueRepaint(),
+      () => {
+        this.queueRepaint();
+        this.plugins?.gitChanged();
+      },
       (message) => this.setWarning(message),
     );
     this.edits = edits;
@@ -457,6 +467,17 @@ export class App {
       readPluginFile: (path) => this.readPluginFile(path),
       listFiles: () => this.listFiles(),
       saveFile: (name, bytes, type) => saveDownload(name, bytes, type),
+      git: gitRequests({
+        source,
+        snapshot: () => this.snapshot ?? snapshot,
+        edits: () => this.edits,
+        path: () => this.current && this.shortPath(this.current.path),
+        flush: () => this.flushSaves(),
+        leave: async (hash) => {
+          this.keepPanel();
+          await this.leave(hash);
+        },
+      }),
       onTokensChanged: () =>
         this.view?.dispatch({ effects: refreshTokens.of(null) }),
       caret: () => this.caretPosition(),
@@ -485,6 +506,47 @@ export class App {
       text,
       manifest.path.slice(0, manifest.path.lastIndexOf("/") + 1),
     );
+    this.reopenPanel();
+  }
+
+  /**
+   * A plugin is opening another branch, say, so the page opens afresh:
+   * its panel is to come back with it (reopenPanel).
+   */
+  private keepPanel(): void {
+    const open = this.plugins?.panels().find((offer) => offer.open);
+    if (!open || !this.source) return;
+    try {
+      sessionStorage.setItem(
+        PANEL_KEY,
+        JSON.stringify([
+          this.source.key,
+          open.plugin.ref.descriptor,
+          open.spec.id,
+        ]),
+      );
+    } catch {
+      // Then it's opened again by hand.
+    }
+  }
+
+  private reopenPanel(): void {
+    let kept: string | null = null;
+    try {
+      kept = sessionStorage.getItem(PANEL_KEY);
+      sessionStorage.removeItem(PANEL_KEY);
+    } catch {
+      return;
+    }
+    const offers = this.plugins?.panels() ?? [];
+    // Not over one opened since.
+    if (!kept || offers.some((offer) => offer.open)) return;
+    const offer = offers.find(
+      ({ plugin, spec }) =>
+        kept ===
+        JSON.stringify([this.source?.key, plugin.ref.descriptor, spec.id]),
+    );
+    if (offer) void this.showPanel(offer);
   }
 
   private pluginDialogFor(): PluginDialog {
@@ -2619,6 +2681,7 @@ export class App {
       ].sort(byPath),
     };
     this.queueRepaint();
+    this.plugins?.gitChanged();
     await source.save?.(this.snapshot);
   }
 

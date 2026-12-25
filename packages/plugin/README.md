@@ -65,7 +65,8 @@ rest is under `vienna/` (`src/protocol.ts`):
     it sees (its `files` globs);
   - `vienna/saveFile`, a download for the person;
   - `vienna/cache/get` and `vienna/cache/put`, with the `cache`
-    permission.
+    permission;
+  - `vienna/git/…`, with the `git` permission: below.
 - **Notifications Vienna sends** (`FromVienna`):
   - the caret, while one of its panels or views is open;
   - Aufbau's diagnostics, if it asks with capability
@@ -89,6 +90,18 @@ A `report` changes its `message` or `percentage`; a `begin` with a
 percentage fills the meter as it goes. It's gone at `end`, or when the
 command is answered. A command has ten minutes. Vienna makes no tokens
 but these (no `window/workDoneProgress/create`).
+
+With the `git` permission a plugin gets about the repository: `head`
+(what's open), `refs` and `log`; `open`, which goes to a branch, tag or
+commit; `stash/list`, `push`, `pop` and `drop`; and `mergeRequest`, which
+opens the forge's page for a pull or merge request in a new tab. Vienna
+does each itself, so the plugin never has a token. It can't commit: that's
+Vienna's, to the branch open. A stash is a branch's edits set aside in
+this browser, not one of git's. `vienna/git/didChange` says to ask for
+`head` again. What moves the person or their edits is refused unless a
+panel or view of the plugin's is open, or a command of its runs. Opening a
+ref, stashing and unstashing open the page afresh, and the plugin's panel
+with it.
 
 `initialize` carries LSP's `locale`: the person's language (`en`, `de`,
 or the `en-XA` pseudolocale), for a plugin with translations of its own.

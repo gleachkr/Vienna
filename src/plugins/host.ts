@@ -205,6 +205,11 @@ export interface PluginHostOptions {
   readPluginFile?(path: string): Promise<Uint8Array>;
   /** The repository's files, by path, any type. */
   listFiles?(): string[];
+  /**
+   * A `vienna/git/` request (its name after that), from a plugin with the
+   * `git` permission; the answer, or an error to say (src/git.ts).
+   */
+  git?(method: string, params: Record<string, unknown>): Promise<unknown>;
   /** Give the person a file to keep: a download, as `name`. */
   saveFile?(name: string, bytes: Uint8Array, type: string): void;
   /** A plugin asks to show a file, maybe selecting a range in it. */
@@ -239,6 +244,11 @@ export interface PluginHostOptions {
    */
   onCapabilitiesChanged?(): void;
 }
+
+/** The requests of the `git` permission. */
+const GIT = "vienna/git/";
+/** Those that only look; the rest wait for the person (`git`). */
+const GIT_READS = ["head", "refs", "log", "stash/list"];
 
 const REQUEST_TIMEOUT_MS = 3000;
 /**
@@ -712,6 +722,12 @@ export class PluginHost {
         (result) => reply({ result }),
         (error) =>
           reply({ error: { code: -32602, message: messageOf(error) } }),
+      );
+    } else if (method.startsWith(GIT)) {
+      this.git(running, method, params).then(
+        (result) => reply({ result: result ?? null }),
+        (error) =>
+          reply({ error: { code: -32603, message: messageOf(error) } }),
       );
     } else if (method === "vienna/readFile") {
       this.readFile(running, params).then(
@@ -1325,6 +1341,44 @@ export class PluginHost {
     if (bytes.length > MAX_CACHED) throw new Error(tooMuch);
     await putCached(plugin, key, bytes);
     return null;
+  }
+
+  /**
+   * `vienna/git/…`, for a plugin with the `git` permission. What moves the
+   * person or their edits is for while they use it: its panel or view
+   * open, or a command of its run.
+   */
+  private async git(
+    running: Running,
+    method: string,
+    params: unknown,
+  ): Promise<unknown> {
+    const { title, permissions } = running.loaded.descriptor;
+    const name = method.slice(GIT.length);
+    if (!permissions.includes("git"))
+      throw new Error(
+        `${title} can't use git: its plugin.json doesn't ask for the "git" permission.`,
+      );
+    if (
+      !GIT_READS.includes(name) &&
+      !running.commands.size &&
+      !this.frames.some((f) => f.running === running)
+    )
+      throw new Error(
+        `${method} is only for while the plugin's panel is open, or a command you ran.`,
+      );
+    if (!this.options.git) throw new Error(`Vienna has no ${method}.`);
+    return this.options.git(name, (params ?? {}) as Record<string, unknown>);
+  }
+
+  /** What `vienna/git/head` answers changed: tell the plugins that ask. */
+  gitChanged(): void {
+    for (const running of this.running)
+      if (
+        running.loaded.descriptor.permissions.includes("git") &&
+        running.client.connected
+      )
+        running.client.notification("vienna/git/didChange", {});
   }
 
   /** The running plugins' commands, for the palette. */

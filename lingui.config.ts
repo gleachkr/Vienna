@@ -30,7 +30,7 @@ import { formatter } from "@lingui/format-po";
  */
 
 /** Vienna's own plugins (plugins/<name>/), each with its catalogs. */
-export const PLUGINS = ["blueprint", "citations", "fitch"];
+export const PLUGINS = ["blueprint", "citations", "fitch", "git"];
 
 /**
  * Where the catalogs are written, normally the committed tree;

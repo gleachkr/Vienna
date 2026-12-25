@@ -1,10 +1,12 @@
-// Browser persistence. IndexedDB holds six things:
+// Browser persistence. IndexedDB holds seven things:
 //
 // - `blobs`: file contents keyed by git blob SHA. Contents for a SHA never
 //   change, so entries never need invalidating.
 // - `edits`: the person's unsaved edits, keyed by repository and path. Each
 //   records the blob SHA it was made against, so a later commit upstream can
 //   be noticed.
+// - `stashes`: edits set aside (src/git.ts), each a branch's edits as they
+//   were in `edits`, moved out of it and back in one transaction.
 // - `snapshots`: the last file listing of each opened repository, so it can
 //   be reopened without asking its forge (see snapshots.ts).
 // - `folders`: folders opened from this computer: a handle to each, or
@@ -35,8 +37,20 @@ export interface Edit {
   updated: number;
 }
 
+/** Edits set aside, to be put back on this branch or another. */
+export interface Stash {
+  id: string;
+  /** The source's key, without the branch. */
+  repo: string;
+  /** The branch (or tag, or commit) they were made on. */
+  ref: string;
+  name: string;
+  created: number;
+  edits: Array<Pick<Edit, "path" | "text" | "baseSha">>;
+}
+
 const DB_NAME = "vienna";
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 /** Whether storage works, once that's known. */
@@ -77,6 +91,10 @@ function openDb(): Promise<IDBDatabase | null> {
         }
         if (!db.objectStoreNames.contains("resources"))
           db.createObjectStore("resources");
+        if (!db.objectStoreNames.contains("stashes")) {
+          const stashes = db.createObjectStore("stashes", { keyPath: "id" });
+          stashes.createIndex("repo", "repo");
+        }
         if (!db.objectStoreNames.contains("cache"))
           db.createObjectStore("cache");
         if (!db.objectStoreNames.contains("edits")) {
@@ -168,6 +186,7 @@ function done<T>(request: IDBRequest<T>): Promise<T> {
 type StoreName =
   | "blobs"
   | "edits"
+  | "stashes"
   | "snapshots"
   | "folders"
   | "resources"
@@ -367,6 +386,54 @@ export async function putEdit(edit: Edit): Promise<void> {
 export async function deleteEdit(repo: string, path: string): Promise<void> {
   memoryEdits.delete(editKey(repo, path));
   await writeStore("edits", "readwrite", (s) => s.delete([repo, path]));
+}
+
+/** A repository's stashes, newest first. */
+export async function listStashes(repo: string): Promise<Stash[]> {
+  const stored = await withStore<Stash[]>("stashes", "readonly", (s) =>
+    s.index("repo").getAll(repo),
+  );
+  return (stored ?? []).sort((a, b) => b.created - a.created);
+}
+
+export async function deleteStash(id: string): Promise<void> {
+  await writeStore("stashes", "readwrite", (s) => s.delete(id));
+}
+
+/**
+ * Move edits between `edits`, kept under `key`, and a stash: out, making
+ * the stash, or back in, taking it. All of it happens or none, so nothing
+ * is lost or left in both. Throws without storage: a stash is only for
+ * after a reload.
+ */
+export async function moveEdits(
+  way: "out" | "in",
+  key: string,
+  stash: Stash,
+): Promise<void> {
+  const db = await openDb();
+  if (!db)
+    throw new Error(
+      i18n.t(
+        "This browser isn't keeping Vienna's data, so edits can't be set aside.",
+      ),
+    );
+  const tx = db.transaction(["edits", "stashes"], "readwrite");
+  const edits = tx.objectStore("edits");
+  const stashes = tx.objectStore("stashes");
+  for (const { path, text, baseSha } of stash.edits)
+    if (way === "out") edits.delete([key, path]);
+    else
+      edits.put({
+        repo: key,
+        path,
+        text,
+        baseSha,
+        updated: Date.now(),
+      } satisfies Edit);
+  await (way === "out"
+    ? done(stashes.put(stash))
+    : done(stashes.delete(stash.id)));
 }
 
 /** Ask the browser not to evict our storage. Returns whether it agreed. */

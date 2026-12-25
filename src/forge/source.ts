@@ -26,6 +26,13 @@ import {
   type TreeFile,
 } from "./readers";
 import {
+  type Log,
+  mergeRequestUrl,
+  type Refs,
+  readLog,
+  readRefs,
+} from "./refs";
+import {
   type ForgeKind,
   formatRepoSpec,
   GITHUB,
@@ -90,6 +97,20 @@ export interface Source {
       changes: Change[],
       message: string,
     ): Promise<string>;
+  };
+  /** Its branches, tags and history: not a folder's. */
+  git?: {
+    kind: ForgeKind;
+    refs(): Promise<Refs>;
+    /** A page of a ref's commits, from 1; null where there's no telling. */
+    log(ref: string, page: number): Promise<Log | null>;
+    /**
+     * What a link names to open `ref`, at the folder open now. The default
+     * branch goes unnamed, as it does when the repository is opened.
+     */
+    textAt(ref: string, defaultBranch?: string): string;
+    /** The forge's page for merging `branch` (null: for all of them). */
+    mergeRequestUrl(branch: string | null): string | null;
   };
   /** Keep a listing as the saved one (after a commit, say). */
   save?(snapshot: RepoSnapshot): Promise<void>;
@@ -289,6 +310,23 @@ export async function remoteSource(parsed: RepoSpec): Promise<Source> {
             },
           }
         : undefined,
+    git: {
+      kind,
+      refs: async () => readRefs(kind, spec, await context()),
+      log: async (ref, page) =>
+        readLog(kind, spec, ref, page, await context()),
+      textAt(ref, defaultBranch) {
+        const at: RepoSpec = {
+          host: spec.host,
+          owner: spec.owner,
+          repo: spec.repo,
+        };
+        if (ref !== defaultBranch) at.ref = ref;
+        if (source.folder) at.path = source.folder;
+        return formatRepoSpec(at);
+      },
+      mergeRequestUrl: (branch) => mergeRequestUrl(kind, spec, branch),
+    },
     async save(snapshot) {
       await saveSnapshot(snapshotKey((await context()).token), snapshot);
     },

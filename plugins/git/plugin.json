@@ -1,0 +1,10 @@
+{
+  "name": "Git",
+  "version": "0.1.0",
+  "api": 1,
+  "main": "worker.js",
+  "files": [],
+  "network": [],
+  "permissions": ["git"],
+  "panels": [{ "id": "git", "title": "Git", "main": "panel.js" }]
+}

@@ -33,6 +33,79 @@ export interface Requests {
    * invalidated). Shared by every repository using the plugin.
    */
   "vienna/cache/put": { params: { key: string; base64: string }; result: null };
+
+  // With permission `git`. The last five only while one of its panels or
+  // views is open, or a command of its runs; those that open a place, or
+  // move edits, open the page afresh (a panel open is opened again).
+
+  /** What's open; null if it's a folder, without git. */
+  "vienna/git/head": { params: null; result: GitHead | null };
+  "vienna/git/refs": { params: null; result: GitRefs };
+  /**
+   * The commits reached from a ref, newest first, a page at a time (from
+   * 1); null on a plain git server, which can't say.
+   */
+  "vienna/git/log": {
+    params: { ref: string; page?: number };
+    result: { commits: GitCommit[]; more: boolean } | null;
+  };
+  /** Edits set aside, newest first: in this browser, not in git. */
+  "vienna/git/stash/list": { params: null; result: GitStash[] };
+  /** Open a branch, tag or commit; edits stay with the one they're on. */
+  "vienna/git/open": { params: { ref: string }; result: null };
+  /**
+   * The forge's page for merging the branch open (from the default branch,
+   * its list of such requests), in a new tab.
+   */
+  "vienna/git/mergeRequest": { params: null; result: null };
+  /** Set aside every edit to the ref open. */
+  "vienna/git/stash/push": { params: { name?: string }; result: null };
+  /** Put a stash's edits on the ref open, whichever they came from. */
+  "vienna/git/stash/pop": { params: { id: string }; result: null };
+  /** Delete a stash, once the person confirms: whether they did. */
+  "vienna/git/stash/drop": { params: { id: string }; result: boolean };
+}
+
+export interface GitHead {
+  /** The branch, tag or commit open. */
+  ref: string;
+  /** Its commit. */
+  commit: string;
+  /** What it's on: `git` is a server with no forge, and no requests. */
+  forge: { kind: "github" | "gitlab" | "forgejo" | "git"; name: string };
+  /** The files with edits not committed. */
+  edited: string[];
+}
+
+export interface GitRefs {
+  branches: Array<{ name: string; commit: string }>;
+  tags: Array<{ name: string; commit: string }>;
+  /** The default branch. */
+  default: string;
+  /** There are more than these. */
+  truncated: boolean;
+}
+
+export interface GitCommit {
+  id: string;
+  /** The commits it was made on: two or more for a merge, none at first. */
+  parents: string[];
+  /** The message's first line. */
+  subject: string;
+  author: string;
+  /** ISO 8601. */
+  date: string;
+}
+
+export interface GitStash {
+  id: string;
+  /** What the person called it, or "". */
+  name: string;
+  /** The ref the edits were made on. */
+  ref: string;
+  /** Milliseconds since 1970. */
+  created: number;
+  files: string[];
 }
 
 /** Notifications Vienna sends the plugin. */
@@ -54,6 +127,8 @@ export interface FromVienna {
     textDocument: { uri: Uri; version: number | null };
     diagnostics: Diagnostic[];
   };
+  /** What `vienna/git/head` answers changed (permission `git`). */
+  "vienna/git/didChange": Record<string, never>;
   "vienna/panel/didOpen": { panel: string };
   "vienna/panel/didClose": { panel: string };
   /** A message from one of its panels. */

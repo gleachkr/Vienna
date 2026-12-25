@@ -13,6 +13,11 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#. name: a stash's, or the branch it's from.
+#: src/git.ts
+msgid "“{name}” has edits outside {folder}/: open the whole repository to put them back."
+msgstr ""
+
 #: src/main.ts
 msgid "“{repo}” doesn't look like a repository."
 msgstr ""
@@ -171,6 +176,10 @@ msgstr ""
 msgid "{files} ({size})"
 msgstr ""
 
+#: src/git.ts
+msgid "{files} {count, plural, one {has} other {have}} edits here too: commit, discard or stash those first."
+msgstr ""
+
 #: src/app.ts
 msgid "{files} changed on {origin} after you edited it: committing would be refused until you discard your edits."
 msgstr ""
@@ -209,6 +218,10 @@ msgstr ""
 
 #: src/forge/git.ts
 msgid "{host} has no branch or tag called {ref}. (Plain git servers can open branches and tags, not single commits.)"
+msgstr ""
+
+#: src/git.ts
+msgid "{host} is a git server, with no pull or merge requests."
 msgstr ""
 
 #: src/forge/git.ts
@@ -538,6 +551,10 @@ msgstr ""
 msgid "a file's name ends {kinds}"
 msgstr ""
 
+#: src/git.ts
+msgid "A folder on this computer has no branches in Vienna."
+msgstr ""
+
 #: src/app.ts
 msgid "a folder's edits are saved to it: commit with your own git"
 msgstr ""
@@ -655,6 +672,11 @@ msgstr ""
 
 #: src/editor/server-edits.ts
 msgid "Can't rename"
+msgstr ""
+
+#. Button: does nothing, and closes.
+#: src/ui/confirm.ts
+msgid "Cancel"
 msgstr ""
 
 #: src/settings.ts
@@ -826,6 +848,15 @@ msgstr ""
 #. Theme choice.
 #: src/settings.ts
 msgid "Dark"
+msgstr ""
+
+#. Button: deletes the stash.
+#: src/git.ts
+msgid "Delete it"
+msgstr ""
+
+#: src/git.ts
+msgid "Delete the stash “{name}”, with its edits to {count, plural, one {# file} other {# files}}? They can't be got back."
 msgstr ""
 
 #. Button: moves a plugin's panel or view into a window of its own.
@@ -1543,6 +1574,11 @@ msgstr ""
 msgid "Sees no files."
 msgstr ""
 
+#. What a plugin may do. Setting edits aside: stashing them, in git's terms.
+#: src/ui/plugin-dialog.ts
+msgid "Sees this repository's branches, tags and history, opens them, and sets your edits aside when you ask."
+msgstr ""
+
 #. A group of mathematical symbols, in the symbol list.
 #: src/unicode.ts
 msgid "Sets"
@@ -1642,6 +1678,10 @@ msgstr ""
 msgid "slow, and memory-hungry on large projects"
 msgstr ""
 
+#: src/git.ts
+msgid "Some edits couldn't be saved, so they can't be moved."
+msgstr ""
+
 #: src/app.ts
 msgid "Some edits couldn't be saved, so Vienna is staying here: download them first, or try again."
 msgstr ""
@@ -1710,6 +1750,14 @@ msgstr ""
 msgid "That sign-in had expired, or didn't start here. Try again."
 msgstr ""
 
+#: src/git.ts
+msgid "That stash is gone."
+msgstr ""
+
+#: src/git.ts
+msgid "The browser didn't open {url}: allow Vienna pop-ups to go there."
+msgstr ""
+
 #: src/app.ts
 msgid "The browser didn't open a window for {title}: allow Vienna pop-ups to detach it."
 msgstr ""
@@ -1773,12 +1821,20 @@ msgstr ""
 msgid "There are no commits on {ref}."
 msgstr ""
 
+#: src/git.ts
+msgid "There are no edits to set aside."
+msgstr ""
+
 #: src/editor/server-edits.ts
 msgid "there's no name here."
 msgstr ""
 
 #: src/forge/folder.ts
 msgid "This browser doesn't remember that folder any more. Open it again."
+msgstr ""
+
+#: src/store.ts
+msgid "This browser isn't keeping Vienna's data, so edits can't be set aside."
 msgstr ""
 
 #: src/store.ts
