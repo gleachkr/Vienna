@@ -48,7 +48,7 @@ button {
   text-decoration: underline; text-decoration-color: var(--rule);
   text-underline-offset: 3px;
 }
-buttonbutton:hover { color: var(--gold-text); text-decoration-color: currentColor; }
+button:hover { color: var(--gold-text); text-decoration-color: currentColor; }
 button:focus-visible, input:focus-visible, summary:focus-visible {
   outline: 2px solid var(--gold); outline-offset: 2px;
 }
@@ -73,6 +73,8 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 .tag { border-color: var(--rule); color: var(--muted); }
 .ref.open { background: var(--ink); border-color: var(--ink);
   color: var(--paper); }
+button.request { flex: none; display: flex; padding: 4px; margin: 0 -2px; }
+button.request svg { stroke: currentColor; }
 input {
   font: inherit; color: var(--ink); background: var(--paper);
   border: 0; border-bottom: 1px solid var(--ink); border-radius: 0;
@@ -176,44 +178,18 @@ input.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.isComposing) setAside();
 });
 
-function openSection(
-  head: GitHead,
-  kind: "branch" | "tag" | "commit",
-  /** A branch to ask to merge: not the default one. */
-  merges: boolean,
-): HTMLElement | null {
-  const section = el("section");
-  if (kind === "tag" || kind === "commit")
-    section.append(
-      el(
-        "p",
-        "quiet",
-        i18n.t(
-          "Not a branch, so it can't take a commit. Edits made here can be stashed, and put back on a branch.",
-          {},
-          { comment: "Under the tag or commit that's open." },
-        ),
-      ),
-    );
-  const forge = head.forge;
-  if (merges && forge.kind !== "git")
-    section.append(
-      el(
-        "p",
-        "",
-        button(
-          forge.kind === "gitlab"
-            ? i18n.t("Open a merge request on {forge}…", {
-                forge: forge.name,
-              })
-            : i18n.t("Open a pull request on {forge}…", {
-                forge: forge.name,
-              }),
-          { ask: "mergeRequest" },
-        ),
-      ),
-    );
-  return section.childNodes.length ? section : null;
+/** Said over the tree when a tag or a commit is open. */
+function openSection(kind: "branch" | "tag" | "commit"): HTMLElement | null {
+  if (kind === "branch") return null;
+  return el(
+    "p",
+    "quiet",
+    i18n.t(
+      "Not a branch, so it can't take a commit. Edits made here can be stashed, and put back on a branch.",
+      {},
+      { comment: "Under the tag or commit that's open." },
+    ),
+  );
 }
 
 /** The edits not committed, and a way to set them aside. */
@@ -324,19 +300,70 @@ const asTag = ({ name }: { name: string }): Labelled => ({
   is: "tag",
 });
 
-/** A branch's or a tag's name: clicked, it opens, unless it's `open`. */
-function labelOf({ name, is }: Labelled, open: boolean): HTMLElement {
+/** To the forge's page for merging the branch that's open. */
+function requestButton(forge: GitHead["forge"]): HTMLElement {
+  const made = button("", { ask: "mergeRequest" }, "request");
+  const label =
+    forge.kind === "gitlab"
+      ? i18n.t("Open a merge request on {forge}…", { forge: forge.name })
+      : i18n.t("Open a pull request on {forge}…", { forge: forge.name });
+  made.title = label;
+  made.setAttribute("aria-label", label);
+  const icon = svg("svg", {
+    width: 14,
+    height: 14,
+    viewBox: "0 0 16 16",
+    fill: "none",
+    "stroke-width": 1.5,
+    "aria-hidden": "true",
+  });
+  // Two branches, one turning in to the other.
+  const dot = (x: number, y: number) =>
+    `M${x - 2} ${y}a2 2 0 1 0 4 0a2 2 0 1 0 -4 0`;
+  icon.append(
+    svg("path", {
+      d: `${dot(3.5, 3)}${dot(3.5, 13)}${dot(12.5, 13)}M3.5 5v6M12.5 11V6a3 3 0 0 0 -3 -3H7.5M10 .5L7.5 3L10 5.5`,
+    }),
+  );
+  made.append(icon);
+  return made;
+}
+
+/**
+ * A branch's or a tag's name: clicked, it opens, unless it's `open`. The
+ * open branch may have a button to ask for its merging after it.
+ */
+function labelOf(
+  { name, is }: Labelled,
+  open: boolean,
+  request: GitHead["forge"] | null,
+): HTMLElement[] {
   const label = open
     ? el("span", `ref open ${is}`, name)
     : button(name, { ask: "open", ref: name }, `ref ${is}`);
   label.title = name;
-  return label;
+  return open && is === "branch" && request
+    ? [label, requestButton(request)]
+    : [label];
 }
 
-function refList(refs: Labelled[], open: string | null): HTMLElement {
+/** The forge to ask for the open branch's merging, if it can be asked. */
+function requestTo(head: GitHead, refs: GitRefs): GitHead["forge"] | null {
+  return head.forge.kind !== "git" &&
+    kindOf(head.ref, refs) === "branch" &&
+    head.ref !== refs.default
+    ? head.forge
+    : null;
+}
+
+function refList(
+  refs: Labelled[],
+  open: string | null,
+  request: GitHead["forge"] | null,
+): HTMLElement {
   const list = el("ul", "refs");
   for (const ref of refs) {
-    const item = el("li", "", labelOf(ref, ref.name === open));
+    const item = el("li", "", ...labelOf(ref, ref.name === open, request));
     if (ref.name === open) item.setAttribute("aria-current", "true");
     list.append(item);
   }
@@ -354,9 +381,10 @@ const joined = new Intl.ListFormat(vienna.locale, {
 /** The branches and tags the tree doesn't show, folded away. */
 function restSection(
   refs: GitRefs,
-  open: string,
+  head: GitHead,
   shown: Set<string> | null,
 ): HTMLElement[] {
+  const open = head.ref;
   const kind = kindOf(open, refs);
   const sections: HTMLElement[] = [];
   const outside = ({ commit }: { commit: string }) => !shown?.has(commit);
@@ -364,7 +392,11 @@ function restSection(
   if (!shown) {
     // No tree: the branches are what there is to show.
     sections.push(
-      refList(branches.map(asBranch), kind === "branch" ? open : null),
+      refList(
+        branches.map(asBranch),
+        kind === "branch" ? open : null,
+        requestTo(head, refs),
+      ),
       el(
         "p",
         "quiet",
@@ -402,6 +434,7 @@ function restSection(
       refList(
         [...branches.map(asBranch), ...tags.map(asTag)],
         kind === "tag" ? open : null,
+        null,
       ),
     );
     details.open = unfolded;
@@ -469,6 +502,7 @@ function treeSection(
 ): HTMLElement {
   const kind = kindOf(head.ref, refs);
   const { rows, lanes } = layOut(commits, trunkOf(refs));
+  const request = requestTo(head, refs);
   const list = el("ul", "tree");
   list.setAttribute(
     "aria-label",
@@ -487,8 +521,9 @@ function treeSection(
     // as the branch: a commit by itself takes no edits.
     const ref = branches[0]?.name ?? commit.id;
     const subject = commit.subject || commit.id.slice(0, 7);
-    const labels = [...branches.map(asBranch), ...tags.map(asTag)].map(
-      (label) => labelOf(label, label.name === head.ref && label.is === kind),
+    const labels = [...branches.map(asBranch), ...tags.map(asTag)].flatMap(
+      (label) =>
+        labelOf(label, label.name === head.ref && label.is === kind, request),
     );
     const item = el(
       "li",
@@ -601,7 +636,6 @@ function render(state: PanelState): void {
       ? visible(state.commits, trunkOf(refs), head.commit)
       : state.commits;
   const kind = head && refs ? kindOf(head.ref, refs) : "branch";
-  const merges = !!refs && kind === "branch" && head?.ref !== refs.default;
   // Moved to a new part while a name is typed: the keyboard stays there.
   const typing = document.activeElement === input;
   fill(above, [
@@ -615,23 +649,28 @@ function render(state: PanelState): void {
   if (!head) return;
   nameTabs(commits !== null, stashes.length);
   fill(panes.history, [
+    [["open", kind], () => [openSection(kind)]],
     [
-      ["open", head.ref, kind, merges, head.forge],
-      () => [openSection(head, kind, merges)],
-    ],
-    [
-      ["tree", commits, refs, head.ref, head.commit],
+      ["tree", commits, refs, head.ref, head.commit, head.forge],
       () => [commits && refs ? treeSection(commits, refs, head) : null],
     ],
     [
       // Once it's settled which branches the tree has. (Not known yet, or
       // never: JSON has one null for both.)
-      ["refs", refs, head.ref, reading, commits === null, commits],
+      [
+        "refs",
+        refs,
+        head.ref,
+        head.forge,
+        reading,
+        commits === null,
+        commits,
+      ],
       () =>
         refs && !reading && commits !== undefined
           ? restSection(
               refs,
-              head.ref,
+              head,
               commits && new Set(commits.map((c) => c.id)),
             )
           : [],

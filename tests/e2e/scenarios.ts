@@ -2759,13 +2759,14 @@ export const scenarios: Scenario[] = [
           await Bun.sleep(100);
         }
       };
-      /** Click a button in the panel, by its text. */
+      /** Click a button in the panel, by its text or its label. */
       const click = async (label: string, tries = 5): Promise<void> => {
         const found = await page.inFrames<boolean>((text: string) => {
           for (const b of document.querySelectorAll("[data-e2e]"))
             b.removeAttribute("data-e2e");
           const button = [...document.querySelectorAll("button")].find(
-            (b) => b.textContent === text,
+            (b) =>
+              b.textContent === text || b.getAttribute("aria-label") === text,
           );
           button?.setAttribute("data-e2e", "");
           button?.scrollIntoView({ block: "center" });
@@ -2780,6 +2781,29 @@ export const scenarios: Scenario[] = [
           if (tries <= 1 || !String(error).includes("Couldn't find"))
             throw error;
           await click(label, tries - 1);
+        }
+      };
+      /** Wait for the button to ask for merging: its label, or none. */
+      const request = async (label: string | null): Promise<void> => {
+        const start = Date.now();
+        for (;;) {
+          const labels = await page
+            .inFrames<string[] | null>(() =>
+              document.querySelector("[role=tablist]")
+                ? [...document.querySelectorAll(".ref.open + .request")].map(
+                    (b) => b.getAttribute("aria-label") ?? "",
+                  )
+                : null,
+            )
+            .catch(() => []);
+          const found = labels.find((l) => l !== null);
+          if (found && (found[0] ?? null) === label && found.length < 2)
+            return;
+          expect(
+            Date.now() - start < 30_000,
+            `the button beside the branch: ${label} (it's ${found})`,
+          );
+          await Bun.sleep(100);
         }
       };
       /** Show the panel, once the plugin has started and offers it. */
@@ -2839,10 +2863,10 @@ export const scenarios: Scenario[] = [
           t.includes("feature/xWork on feature/x") &&
           t.includes("Start") &&
           t.includes("v1Go on") &&
-          !t.includes("request on") &&
           !t.includes("edited file"),
         "the tree, its branches and tags",
       );
+      await request(null);
 
       // Edited, stashed: the file is as it was.
       await edit("-- set aside");
@@ -2874,9 +2898,10 @@ export const scenarios: Scenario[] = [
         "the address names the branch",
       );
       await until(
-        (t) => t.includes("request on") && t.includes("v1Go on"),
+        (t) => t.includes("v1Go on"),
         "the tree again, on that branch",
       );
+      await request("Open a pull request on GitHub…");
 
       // An edit there refuses the stash, which stays; undone, it's taken.
       await click("Stashes (1)");
@@ -2981,9 +3006,10 @@ export const scenarios: Scenario[] = [
       await click("Work on feature/x");
       await at("feature/x");
       await until(
-        (t) => t.includes("request on") && t.includes("v1Go on"),
+        (t) => !t.includes("Not a branch") && t.includes("v1Go on"),
         "the panel, all of it",
       );
+      await request("Open a pull request on GitHub…");
 
       // The forge's page for merging.
       const catching =
@@ -3043,19 +3069,20 @@ export const scenarios: Scenario[] = [
         await at("feature/x");
         if (url) {
           await until(
-            (t) => t.includes(says) && t.includes("v1Go on"),
+            (t) => t.includes("v1Go on"),
             `${repo}: the branch's tree`,
           );
+          await request(says);
           await page.eval(catching);
           await click(says);
           await opened(url);
-        } else
+        } else {
           await until(
-            (t) =>
-              t.includes("can't read a plain git server's history") &&
-              !t.includes("request on"),
+            (t) => t.includes("can't read a plain git server's history"),
             `${repo}: what it can't say`,
           );
+          await request(null);
+        }
       }
     },
   },
